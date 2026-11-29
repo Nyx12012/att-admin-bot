@@ -35,7 +35,9 @@ module.exports = {
     .setDescription('The in-game bot tablet')
     .addSubcommand((s) => nameOpt(s.setName('block').setDescription('Turn the tablet off for one player, online or not'), 'In-game name'))
     .addSubcommand((s) => nameOpt(s.setName('unblock').setDescription('Turn the tablet back on for a player'), 'In-game name'))
-    .addSubcommand((s) => s.setName('blocked').setDescription('Who the tablet is off for')),
+    .addSubcommand((s) => s.setName('blocked').setDescription('Who the tablet is off for'))
+    .addSubcommand((s) => s.setName('room').setDescription('The staff control room above the map: who is up there, or move it')
+      .addStringOption((o) => o.setName('spot').setDescription('Move the room: x,y,z, or default').setMaxLength(40))),
   access: 'admin',
   block,
   blockedList,
@@ -50,6 +52,20 @@ module.exports = {
   },
 
   async run(ctx) {
+    if (ctx.sub === 'room') {
+      const server = ctx.needServer();
+      const sky = ctx.bot.sky;
+      const want = ctx.opt('spot');
+      if (want) {
+        if (sky.inside(server).length) throw new UserError('Someone is in the control room. Move it when it is empty.');
+        const at = sky.setSpot(server, want);
+        ctx.note(`room spot ${at.join(',')}`);
+      }
+      const who = sky.inside(server);
+      const spot = sky.spot(server).join(', ');
+      const list = who.length ? who.map((r) => `- ${r.key}, seat ${r.k + 1}`).join('\n') : 'Nobody is up there.';
+      return ctx.info('Control room', `Spot: ${spot}${want ? ' (saved)' : ''}\n${list}`);
+    }
     const s = ctx.needOnline();
     if (ctx.sub === 'blocked') {
       const list = await blockedList(s);

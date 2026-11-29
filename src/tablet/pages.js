@@ -320,6 +320,44 @@ async function runAction(t, env, a, target) {
   return { ok: ok > 0, title: a.label, rows: [], text: ok === kit.length ? `Done${who.username === env.player ? '' : ` on ${who.username}`}.` : `${ok} of ${kit.length} steps worked.` };
 }
 
+function client18(env) {
+  const m = String(env.client || '').match(/^(\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= 8));
+}
+
+function roomRows(env) {
+  if (!client18(env)) return [row('room', 'Control room', 'every page on big boards around you', { m: 'o' })];
+  return [
+    row('sky', 'Control room', 'a staff room above the map', { m: 'o' }),
+    row('room', 'Boards here', 'the six boards where you stand', { m: 'o' }),
+  ];
+}
+
+async function sky(t, env, go) {
+  const s = env.server;
+  if (!env.staff) throw new UserError('The control room is for staff.');
+  if (!client18(env)) throw new UserError('The control room needs BotCore.Client 1.8 or newer.');
+  if (!s.online) throw new UserError('The server is not connected.');
+  if (!atLeast(s.botcore, 1, 7)) throw new UserError('The control room needs BotCore.Server 1.7 or newer on this server.');
+  const room = t.bot.sky;
+  const where = (v) => v.map((n) => n.toFixed(2)).join(',');
+  if (go === 'plan') {
+    const p = room.plan(s, env.player);
+    return { ok: true, title: 'Control room', rows: [], text: 'Building the floor.', spot: where(p.spot), seat: where(p.seat) };
+  }
+  if (go === 'enter') {
+    const r = await room.enter(s, env.player);
+    t.note(env, 'room enter', env.player, 'ok', `seat ${r.k} at ${where(r.seat)} from ${where(r.entry)}`);
+    return { ok: true, title: 'Control room', rows: [], text: r.again ? 'Back to your seat.' : 'Up you go. Tap Leave on a board to go back.', spot: where(room.spot(s)), seat: where(r.seat) };
+  }
+  if (go === 'leave') {
+    const r = await room.leave(s, env.player);
+    t.note(env, 'room leave', env.player, 'ok', `back to ${where(r.entry)}`);
+    return { ok: true, title: 'Control room', rows: [], text: 'Back where you were.' };
+  }
+  throw new UserError('Unknown control room step.');
+}
+
 async function players(t, env, verb, q) {
   const s = env.server;
   if (verb === 'v' || verb === 'b' || verb === 'f') {
@@ -363,10 +401,11 @@ async function players(t, env, verb, q) {
     return t.run(env, 'players', 'tablet', on ? 'block' : 'unblock', { player: who });
   }
   if (verb === 'map') return playerMap(t, env);
+  if (verb === 'sky') return sky(t, env, String(q.go || ''));
   if (s.online && Date.now() - (s.rosterAt || 0) > 15000) await s.refreshRoster().catch(() => {});
   const list = t.online(env);
   const rows = list.map((n) => row(link('players', ['v'], { p: n }), n === env.player ? `Me (${n})` : n, ''));
-  if (env.staff && !t.menuBlock(env)) rows.unshift(row('room', 'Control room', 'every page on big boards around you', { m: 'o' }));
+  if (env.staff && !t.menuBlock(env)) rows.unshift(...roomRows(env));
   return page('Players', rows, { status: list.length ? `${list.length} online` : 'Nobody is online.', r: 'players' });
 }
 
@@ -437,7 +476,11 @@ async function menuSpawn(t, env, q) {
   if (q.m) values.material = String(q.m).slice(0, 40);
   if (q.f === '1') values.forged = true;
   if (q.l) values.label = String(q.l).slice(0, 40);
-  return t.run(env, 'spawn', 'spawn', null, values);
+  const before = Date.now();
+  const out = await t.run(env, 'spawn', 'spawn', null, values);
+  const last = t.bot.spawns.last(env.server, t.actor(env));
+  if (out.ok && last && last.at >= before && last.entries.length && env.pages.includes('move')) out.pick = `${last.entries[0].id}:${last.entries[0].hash}`;
+  return out;
 }
 
 async function undoSpawn(t, env) {
@@ -528,13 +571,20 @@ async function move(t, env, verb, q) {
     t.note(env, 'move', `${r.name || id} ${id}`, 'ok', `${r.label} to ${r.pos.map((v) => v.toFixed(2)).join(',')} rot ${r.rot.map((v) => v.toFixed(0)).join(',')}`);
     return { ok: true, title: 'Moved', rows: [], text: `${r.name || 'It'} ${r.label}.` };
   }
+  if (verb === 'set') {
+    const { id, hash } = moveNumbers(q);
+    const r = await t.bot.spawns.set(s, actor, id, hash, String(q.p || '').split(','), String(q.e || '').split(','));
+    const at = r.pos.map((v) => v.toFixed(2)).join(',');
+    t.note(env, 'move', `${r.name || id} ${id}`, 'ok', `dragged ${r.far.toFixed(2)} m to ${at} rot ${r.rot.map((v) => v.toFixed(0)).join(',')}`);
+    return { ok: true, title: 'Moved', rows: [], text: `${r.name || 'It'} is placed.` };
+  }
   if (verb === 'undo') {
     const { id, hash } = moveNumbers(q);
     const r = await t.bot.spawns.undoMove(s, actor, id, hash);
     t.note(env, 'move undo', `${r.name || id} ${id}`, 'ok', `back to ${r.pos.map((v) => v.toFixed(2)).join(',')}`);
     return { ok: true, title: 'Moved back', rows: [], text: `${r.name || 'It'} is back where it started.` };
   }
-  const rows = [...menuRows(t, env, ['move']), ...lines('The move menu lists things near you and what you spawned in the last 10 minutes, then moves them by steps where you look.')];
+  const rows = [...menuRows(t, env, ['move']), ...lines('The move menu lists things near you and what you spawned in the last 10 minutes. Move them with the handles, by compass steps, or by steps where you look.')];
   return page('Move', rows, { r: 'move' });
 }
 
@@ -660,7 +710,7 @@ async function commands(t, env, verb, q) {
   const extra = names.filter((n) => !known.has(n)).length;
   if (extra) rows.push(row(link('commands', ['g'], { i: 'more' }), 'More', `${extra} command${extra === 1 ? '' : 's'}`));
   if (env.pages.includes('spawn') && !t.menuBlock(env)) rows.unshift(row('prefab', 'Spawn and move menu', 'prefabs, items and moving things', { m: 'o' }));
-  if (env.staff && env.pages.includes('players') && !t.menuBlock(env)) rows.unshift(row('room', 'Control room', 'every page on big boards around you', { m: 'o' }));
+  if (env.staff && env.pages.includes('players') && !t.menuBlock(env)) rows.unshift(...roomRows(env));
   return page('Commands', rows.length ? rows : lines('No commands for you here.'), { r: 'commands' });
 }
 

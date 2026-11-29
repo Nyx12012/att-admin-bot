@@ -58,6 +58,13 @@ namespace BotCore.Client
         static readonly float[] MoveX = new float[] { 0.22f, 0.27f, 0.398f, 0.208f, 0.27f, 0.332f, 0.408f, 0.309f, 0.408f, 0.2423f, 0.3758f };
         static readonly float[] MoveY = new float[] { -0.004f, 0.148f, -0.004f, 0.1f, 0.052f, 0.1f, 0.052f, -0.004f, 0.148f, -0.052f, -0.052f };
         static readonly float[] MoveW = new float[] { 0.08f, 0.056f, 0.08f, 0.056f, 0.056f, 0.056f, 0.058f, 0.08f, 0.058f, 0.1245f, 0.1245f };
+        static readonly string[] LookOnly = new string[] { "turnl", "fwd", "turnr", "left", "back", "right", "tiltf", "tiltb" };
+        static readonly string[] CompassDirs = new string[] { "yawl", "n", "yawr", "w", "s", "e", "pitchf", "pitchb", "rolll", "rollr" };
+        static readonly string[] CompassLabels = new string[] { "Yaw L", "North", "Yaw R", "West", "South", "East", "Tip fwd", "Tip back", "Roll L", "Roll R" };
+        static readonly float[] CompassX = new float[] { 0.22f, 0.27f, 0.398f, 0.208f, 0.27f, 0.332f, 0.2123f, 0.2768f, 0.3413f, 0.4058f };
+        static readonly float[] CompassY = new float[] { -0.004f, 0.148f, -0.004f, 0.1f, 0.052f, 0.1f, -0.052f, -0.052f, -0.052f, -0.052f };
+        static readonly float[] CompassW = new float[] { 0.08f, 0.056f, 0.08f, 0.056f, 0.056f, 0.056f, 0.058f, 0.058f, 0.058f, 0.058f };
+        static readonly string[] SetPads = new string[] { "set:handles", "set:buttons", "set:axes", "set:snap", "set:menu", "set:buzz", "set:fist", "set:reset" };
 
         sealed class Tile
         {
@@ -157,12 +164,21 @@ namespace BotCore.Client
         static Spot _pick;
         static float _stepValue = 0.5f, _degValue = 45f;
         static string _numFor = "", _num = "";
+        static Spot _justMade;
+        static int _backTab;
+        static float _fistSaid;
 
         internal static void Request(string what)
         {
             if (what == "room")
             {
+                Room.SkyMode = Sky.Inside;
                 Room.Request();
+                return;
+            }
+            if (what == "sky")
+            {
+                Sky.Request();
                 return;
             }
             _want = string.IsNullOrEmpty(what) ? "prefab" : what;
@@ -212,6 +228,7 @@ namespace BotCore.Client
             if (_kbShown && (_kb == null || !ReferenceEquals(_kb.CurrentUser, _keys))) _kbShown = false;
             if (_kbShown) Ride();
             Fingers(pc, now);
+            Handles.Tick(pc, _tab == 2 && _pick != null ? _pick.Id : 0u, _pick != null ? _pick.Hash : 0u, _pick != null ? _pick.Name : "");
             Settle();
             if (_flash != null && now >= _flashUntil)
             {
@@ -247,13 +264,14 @@ namespace BotCore.Client
                 case "item": return 1;
                 case "move": return 2;
                 case "type": return 3;
+                case "settings": return 4;
                 default: return 0;
             }
         }
 
         static string TabName(int tab)
         {
-            return tab == 1 ? "item" : tab == 2 ? "move" : tab == 3 ? "type" : "prefab";
+            return tab == 1 ? "item" : tab == 2 ? "move" : tab == 3 ? "type" : tab == 4 ? "settings" : "prefab";
         }
 
         static void Open(int tab)
@@ -274,6 +292,9 @@ namespace BotCore.Client
                 Mod.Say("The game's prefab list is not ready yet.");
                 return;
             }
+            Prefs.Load();
+            _stepValue = Prefs.Step;
+            _degValue = Prefs.Angle;
             bool built = false;
             try { built = Build(); }
             catch (Exception e) { Mod.Log.Error("Building the bot menu failed: " + e); }
@@ -290,7 +311,7 @@ namespace BotCore.Client
             _refreshAt2 = Time.unscaledTime + 2f;
             _pinned = false;
             _tabletLooks = null;
-            if (!Follow(0f, true) || (pc.Head.position - _root.transform.position).sqrMagnitude > WalkAway * WalkAway)
+            if (Prefs.Pinned || !Follow(0f, true) || (pc.Head.position - _root.transform.position).sqrMagnitude > WalkAway * WalkAway)
             {
                 _pinned = true;
                 Home();
@@ -298,7 +319,7 @@ namespace BotCore.Client
             _root.SetActive(true);
             _tab = -1;
             Switch(tab);
-            Mod.Ev("menu-open", "tab=" + TabName(tab) + " prefabs=" + Catalog.Count + " pictures=" + Icons.Count);
+            Mod.Ev("menu-open", "tab=" + TabName(tab) + " prefabs=" + Catalog.Count + " pictures=" + Icons.Count + " " + Prefs.Line());
         }
 
         static void Frame(PlayerController pc, out Vector3 eyes, out Quaternion facing)
@@ -462,6 +483,7 @@ namespace BotCore.Client
         {
             bool was = IsOpen;
             IsOpen = false;
+            Handles.Hide();
             HideKeyboard();
             if (_root != null) _root.SetActive(false);
             Touch.Reset();
@@ -629,6 +651,11 @@ namespace BotCore.Client
                 MenuPad p = AddPad(donor, textRot, "mv:" + MoveDirs[i], MoveX[i], MoveY[i], MoveW[i], 0.04f);
                 if (MoveW[i] < 0.07f) p.Size = DirText;
             }
+            for (int i = 0; i < CompassDirs.Length; i++)
+            {
+                MenuPad p = AddPad(donor, textRot, "mv:" + CompassDirs[i], CompassX[i], CompassY[i], CompassW[i], 0.04f);
+                if (CompassW[i] < 0.07f) p.Size = i >= 6 ? SmallText : DirText;
+            }
             NumberRow(donor, textRot, "step", -0.112f);
             NumberRow(donor, textRot, "deg", -0.158f);
             AddPad(donor, textRot, "mvundo", PanelX - 0.0665f, -0.235f, 0.125f, 0.04f);
@@ -636,6 +663,12 @@ namespace BotCore.Client
             AddPad(donor, textRot, "send", 0.25f, -0.17f, 0.26f, 0.055f).Role = Primary;
             AddPad(donor, textRot, "wipe", -0.03f, -0.17f, 0.2f, 0.055f);
             for (int i = 0; i < TypeLines.Length; i++) TypeLines[i] = Label(donor, textRot, "Typed " + i, TextAlignment.Left);
+            for (int i = 0; i < SetPads.Length; i++)
+            {
+                MenuPad p = AddPad(donor, textRot, SetPads[i], i % 2 == 0 ? -0.222f : 0.222f, 0.15f - (i / 2) * 0.072f, 0.43f, 0.052f);
+                if (SetPads[i] == "set:reset") p.Role = Danger;
+            }
+            AddPad(donor, textRot, "settings", 0.384f, -0.288f, 0.108f, 0.03f).Size = SmallText;
 
             Arrange();
             _root.transform.localScale = Vector3.one * Scale;
@@ -812,6 +845,16 @@ namespace BotCore.Client
                 try { tip = f.GetFingerTip(hand == 0); }
                 catch (Exception) { }
                 Vector3 p = tip == null ? new Vector3(0f, 0f, 1000f) : _root.transform.InverseTransformPoint(tip.position);
+                if (tip != null && !Hands.CanPress(pc, hand))
+                {
+                    if (Touch.Covers(p.x, p.y, p.z) && now >= _fistSaid)
+                    {
+                        _fistSaid = now + 1f;
+                        Controller c = Hands.Of(pc, hand);
+                        Mod.Ev("menu-fist", "hand=" + (hand == 0 ? "left" : "right") + " grip=" + Hands.Grip(c).ToString("0.00", CultureInfo.InvariantCulture) + " index=" + Hands.Index(c).ToString("0.00", CultureInfo.InvariantCulture) + " holding=" + (Hands.Holding(c) ? 1 : 0));
+                    }
+                    p = new Vector3(0f, 0f, 1000f);
+                }
                 Xs[hand] = p.x;
                 Ys[hand] = p.y;
                 Zs[hand] = p.z;
@@ -825,12 +868,12 @@ namespace BotCore.Client
 
         static void Pulse(PlayerController pc, int hand)
         {
-            try
-            {
-                Controller c = hand == 0 ? pc.LeftController : pc.RightController;
-                if (c != null) c.TriggerHaptic(0.35f, 0.05f, 80f);
-            }
-            catch (Exception) { }
+            Hands.Buzz(pc, hand);
+        }
+
+        internal static void Tell(string text, bool ok)
+        {
+            Say(text, ok ? (text == "Asking the bot." ? Grey : Good) : Bad);
         }
 
         static void Settle()
@@ -852,6 +895,7 @@ namespace BotCore.Client
         static void Switch(int tab)
         {
             if (tab == _tab && tab != 3) return;
+            if (tab == 4 && _tab >= 0 && _tab <= 2) _backTab = _tab;
             _tab = tab;
             _numFor = "";
             HideKeyboard();
@@ -914,6 +958,8 @@ namespace BotCore.Client
                 return;
             }
             if (id.StartsWith("tab:")) { Switch(TabOf(id.Substring(4))); return; }
+            if (id == "settings") { Switch(_tab == 4 ? _backTab : 4); return; }
+            if (_tab == 4) { SettingsPress(id); return; }
             if (_tab == 2) { MovePress(id); return; }
             if (_tab == 3) { TypePress(id); return; }
             if (id == "search") { ShowKeyboard(); return; }
@@ -937,6 +983,7 @@ namespace BotCore.Client
                 int i = int.Parse(id.Substring(5));
                 Thing t = i < TileList.Count ? TileList[i].Shows : null;
                 if (t == null) return;
+                if (_selected != t) _justMade = null;
                 _selected = t;
                 if (!t.Material) _material = 0;
                 if (!t.Item) _forged = false;
@@ -962,7 +1009,12 @@ namespace BotCore.Client
                 Mod.Ev("menu-number", "count=" + AmountNow());
                 return;
             }
-            if (id == "find") { FindNearest(); return; }
+            if (id == "find")
+            {
+                if (_justMade != null) MoveMade();
+                else FindNearest();
+                return;
+            }
             if (id == "material")
             {
                 if (_selected == null || !_selected.Material) return;
@@ -1015,7 +1067,56 @@ namespace BotCore.Client
                 + "&l=" + Uri.EscapeDataString(MenuText.Cut(_selected.Name, 40));
             Mod.Ev("menu-spawn", "hash=" + _selected.Hash + " n=" + n + " material=" + (_material > 0 ? MaterialValues[_material] : "none") + " forged=" + (_forged ? 1 : 0));
             Say("Asking the bot.", Grey);
-            Net.Ask(route, 0, 1, delegate(JObject a) { Answer("spawn", a); });
+            string made = _selected.Name;
+            Net.Ask(route, 0, 1, delegate(JObject a)
+            {
+                Answer("spawn", a);
+                string pick = BotPages.Str(a, "pick");
+                string[] parts = pick.Split(':');
+                uint pid, ph;
+                if (BotPages.Ok(a) && parts.Length == 2 && uint.TryParse(parts[0], out pid) && uint.TryParse(parts[1], out ph))
+                {
+                    _justMade = new Spot { Id = pid, Hash = ph, Name = made, Detail = "just spawned" };
+                    Mod.Ev("menu-made", "id=" + pid + " hash=" + ph);
+                    _dirty = true;
+                }
+            });
+        }
+
+        static void MoveMade()
+        {
+            Spot s = _justMade;
+            _justMade = null;
+            _findHash = 0;
+            _recent = true;
+            _pick = s;
+            Mod.Ev("menu-move-pick", "id=" + s.Id + " hash=" + s.Hash + " name=" + Token(s.Name) + " via=made");
+            Switch(2);
+            if (!_spotLoading) FetchSpots(0);
+            if (Prefs.Handles) Say("Grab an arrow to slide it, a ring to turn it.", Grey);
+        }
+
+        static void SettingsPress(string id)
+        {
+            switch (id)
+            {
+                case "set:handles": Prefs.Handles = !Prefs.Handles; break;
+                case "set:buttons": Prefs.Compass = !Prefs.Compass; break;
+                case "set:axes": Prefs.OwnAxes = !Prefs.OwnAxes; break;
+                case "set:snap": Prefs.Snap = !Prefs.Snap; break;
+                case "set:menu": Prefs.Pinned = !Prefs.Pinned; break;
+                case "set:buzz": Prefs.Buzz = !Prefs.Buzz; break;
+                case "set:fist": Prefs.FistPress = !Prefs.FistPress; break;
+                case "set:reset":
+                    Prefs.Defaults();
+                    _stepValue = Prefs.Step;
+                    _degValue = Prefs.Angle;
+                    break;
+                default: return;
+            }
+            Prefs.Save();
+            Mod.Ev("settings", "pad=" + id.Substring(4) + " " + Prefs.Line());
+            Say(id == "set:reset" ? "Back to the defaults." : "Saved.", Good);
         }
 
         static void Undo()
@@ -1200,8 +1301,17 @@ namespace BotCore.Client
                 if (v < DegMin || v > DegMax) { Say("Angles go from 0.5 to 180 degrees.", Bad); return; }
                 _degValue = (float)Math.Round((double)v, 1);
             }
+            Remember();
             Mod.Ev("menu-number", what + "=" + (what == "step" ? Num(_stepValue, "0.###") : Num(_degValue, "0.#")));
             Say(what == "step" ? "Each move is now " + Num(_stepValue, "0.###") + " m." : "Each turn and tilt is now " + Num(_degValue, "0.#") + " degrees.", Good);
+        }
+
+        static void Remember()
+        {
+            if (Math.Abs(Prefs.Step - _stepValue) < 1e-5f && Math.Abs(Prefs.Angle - _degValue) < 1e-5f) return;
+            Prefs.Step = _stepValue;
+            Prefs.Angle = _degValue;
+            Prefs.Save();
         }
 
         static float Next(float[] list, float v, bool up)
@@ -1274,7 +1384,7 @@ namespace BotCore.Client
                 {
                     _spotTotal = 0;
                     _spotAt = 0;
-                    Answer("list", a);
+                    if (_tab == 2) Answer("list", a);
                     return;
                 }
                 foreach (Row row in BotPages.RowsOf(a))
@@ -1298,7 +1408,7 @@ namespace BotCore.Client
                 _spotTotal = BotPages.Int(a, "total", Spots.Count);
                 _spotAt = BotPages.Int(a, "at", 0);
                 string st = BotPages.Str(a, "status");
-                Say(st.Length > 0 ? st : (Spots.Count == 0 ? "Nothing here." : ""), Grey);
+                if (_tab == 2) Say(st.Length > 0 ? st : (Spots.Count == 0 ? "Nothing here." : ""), Grey);
                 Mod.Ev("menu-list-got", "n=" + Spots.Count + " total=" + _spotTotal);
                 _dirty = true;
             });
@@ -1335,6 +1445,7 @@ namespace BotCore.Client
                 if (i >= Spots.Count) return;
                 _pick = Spots[i];
                 Mod.Ev("menu-move-pick", "id=" + _pick.Id + " hash=" + _pick.Hash + " name=" + Token(_pick.Name));
+                if (Prefs.Handles) Say("Grab an arrow to slide it, a ring to turn it.", Grey);
                 return;
             }
             if (id == "step:val" || id == "deg:val") { StartNumber(id.Substring(0, id.IndexOf(':'))); return; }
@@ -1342,6 +1453,7 @@ namespace BotCore.Client
             {
                 if (_numFor.Length > 0) { _numFor = ""; HideKeyboard(); }
                 _stepValue = Next(Steps, _stepValue, id == "step:+");
+                Remember();
                 Mod.Ev("menu-number", "step=" + Num(_stepValue, "0.###"));
                 return;
             }
@@ -1349,10 +1461,12 @@ namespace BotCore.Client
             {
                 if (_numFor.Length > 0) { _numFor = ""; HideKeyboard(); }
                 _degValue = Next(Degrees, _degValue, id == "deg:+");
+                Remember();
                 Mod.Ev("menu-number", "deg=" + Num(_degValue, "0.#"));
                 return;
             }
             if (_pick == null) { Say("Pick something to move first.", Bad); return; }
+            if (Handles.Dragging) { Say("Let go of the handle first.", Grey); return; }
             if (Net.Busy) { Say("Waiting for the bot.", Grey); return; }
             if (id == "remove")
             {
@@ -1436,17 +1550,19 @@ namespace BotCore.Client
         {
             _dirty = false;
             if (_root == null) return;
-            bool spawnTab = _tab == 0 || _tab == 1, typeTab = _tab == 3;
-            Active(_panelLeft, !typeTab);
-            Active(_panelRight, !typeTab);
-            Active(_panelWide, typeTab);
+            bool spawnTab = _tab == 0 || _tab == 1, typeTab = _tab == 3, setTab = _tab == 4;
+            Active(_panelLeft, !typeTab && !setTab);
+            Active(_panelRight, !typeTab && !setTab);
+            Active(_panelWide, typeTab || setTab);
+            foreach (string n in SetPads) Show(Pads[n], setTab);
+            Show(Pads["settings"], !typeTab);
             Pads["search"].Role = typeTab ? Plain : Field;
             Show(Pads["send"], typeTab);
             Show(Pads["wipe"], typeTab);
-            Show(Pads["prev"], !typeTab);
-            Show(Pads["next"], !typeTab);
+            Show(Pads["prev"], !typeTab && !setTab);
+            Show(Pads["next"], !typeTab && !setTab);
             foreach (MenuLabel l in TypeLines) l.Visible(typeTab);
-            _pageText.Visible(!typeTab);
+            _pageText.Visible(!typeTab && !setTab);
             Show(Pads["search"], spawnTab);
             Show(Pads["clear"], spawnTab);
             foreach (Tile t in TileList) Show(t.Pad, spawnTab);
@@ -1461,11 +1577,12 @@ namespace BotCore.Client
             Show(Pads["src:recent"], moveTab);
             Show(Pads["refresh"], moveTab);
             for (int i = 0; i < ListRows; i++) Show(Pads["row:" + i], moveTab && i < Spots.Count);
-            foreach (string d in MoveDirs) Show(Pads["mv:" + d], moveTab);
+            foreach (string d in MoveDirs) Show(Pads["mv:" + d], moveTab && (!Prefs.Compass || Array.IndexOf(LookOnly, d) < 0));
+            foreach (string d in CompassDirs) Show(Pads["mv:" + d], moveTab && Prefs.Compass);
             foreach (string n in NumberPads) Show(Pads[n], moveTab);
             Show(Pads["mvundo"], moveTab);
 
-            _title.Show(_tab == 0 ? "Spawn a prefab" : _tab == 1 ? "Spawn an item" : _tab == 2 ? "Move things" : "Type " + MenuText.Cut(_typeName, 24), Ink);
+            _title.Show(_tab == 0 ? "Spawn a prefab" : _tab == 1 ? "Spawn an item" : _tab == 2 ? "Move things" : setTab ? "Settings" : "Type " + MenuText.Cut(_typeName, 24), Ink);
             Pad("mark", "Mark", Ink);
             Pad("pin", _pinned ? "Pinned" : "Pin here", Ink);
             Pad("close", "Close", Ink);
@@ -1478,9 +1595,12 @@ namespace BotCore.Client
             Lit("mark", false);
             Lit("pin", _pinned);
             Lit("close", false);
-            _status.Show(MenuText.Cut(_statusText, MenuText.CharsFor(W - 0.02f, StatusText)), _statusColour);
+            Pad("settings", setTab ? "Done" : "Settings", Ink);
+            Lit("settings", setTab);
+            _status.Show(MenuText.Cut(_statusText, MenuText.CharsFor(typeTab ? W - 0.02f : W - 0.15f, StatusText)), _statusColour);
             if (spawnTab) DrawSpawn();
             else if (moveTab) DrawMove();
+            else if (setTab) DrawSettings();
             else DrawType();
         }
 
@@ -1499,6 +1619,30 @@ namespace BotCore.Client
             _detailName.Visible(false);
             Show(Pads["material"], false);
             Show(Pads["forged"], false);
+        }
+
+        static void DrawSettings()
+        {
+            HideSpawnVisuals();
+            _moveName.Visible(false);
+            _detailInfo.Visible(false);
+            foreach (Tile t in TileList) Show(t.Pad, false);
+            Set("set:handles", "Grab handles: " + (Prefs.Handles ? "on" : "off"), Prefs.Handles);
+            Set("set:buttons", "Move buttons: " + (Prefs.Compass ? "compass" : "where I look"), Prefs.Compass);
+            Set("set:axes", "Handle axes: " + (Prefs.OwnAxes ? "its own" : "the world"), Prefs.OwnAxes);
+            Set("set:snap", "Handles snap to steps: " + (Prefs.Snap ? "on" : "off"), Prefs.Snap);
+            Set("set:menu", "Menu opens: " + (Prefs.Pinned ? "in front of you" : "on your tablet"), Prefs.Pinned);
+            Set("set:buzz", "Button buzz: " + (Prefs.Buzz ? "on" : "off"), Prefs.Buzz);
+            Set("set:fist", "Press with a fist: " + (Prefs.FistPress ? "yes" : "no"), Prefs.FistPress);
+            Pad("set:reset", "Back to the defaults", Ink);
+            Lit("set:reset", false);
+            if (_statusText.Length == 0) _status.Show("Tap a setting to change it. Saved on this PC.", Grey);
+        }
+
+        static void Set(string id, string text, bool on)
+        {
+            Pad(id, text, Ink);
+            Lit(id, on);
         }
 
         static void DrawType()
@@ -1586,7 +1730,7 @@ namespace BotCore.Client
             Pad("count:+", "+", AmountNow() < AmountMax() ? Ink : Grey);
             Pad("count:val", _numFor == "count" ? "Amount " + _num + "_" : "Amount " + AmountNow(), _numFor == "count" ? Gold : Ink);
             foreach (string n in CountPads) Lit(n, n == _numFor + ":val");
-            Pad("find", "Find nearest", sel ? Ink : Grey);
+            Pad("find", _justMade != null ? "Move it" : "Find nearest", sel || _justMade != null ? Ink : Grey);
             Lit("find", false);
             bool mat = sel && _selected.Material, forge = sel && _selected.Item;
             Show(Pads["material"], mat);
@@ -1652,12 +1796,17 @@ namespace BotCore.Client
             _moveName.Visible(true);
             _moveName.Show(_pick == null ? "Pick something on the left" : MenuText.Cut(_pick.Name, MenuText.CharsFor(PanelW, StatusText)) + " (" + _pick.Id + ")", _pick == null ? Grey : Ink);
             _detailInfo.Visible(true);
-            _detailInfo.Show("Moves follow where you look", Grey);
+            _detailInfo.Show(Prefs.Compass ? "North is +Z, turns use its own axes" : "Moves follow where you look", Grey);
             MenuText.Put(_detailInfo, PanelX, 0.188f, TextZ, SmallText);
             for (int i = 0; i < MoveDirs.Length; i++)
             {
                 Pad("mv:" + MoveDirs[i], MoveLabels[i], _pick != null ? Ink : Grey);
                 Lit("mv:" + MoveDirs[i], false);
+            }
+            for (int i = 0; i < CompassDirs.Length; i++)
+            {
+                Pad("mv:" + CompassDirs[i], CompassLabels[i], _pick != null ? Ink : Grey);
+                Lit("mv:" + CompassDirs[i], false);
             }
             Pad("step:-", "-", _stepValue > Steps[0] + 1e-4f ? Ink : Grey);
             Pad("step:+", "+", _stepValue < Steps[Steps.Length - 1] - 1e-4f ? Ink : Grey);
@@ -1676,6 +1825,9 @@ namespace BotCore.Client
         internal static string Drive(string verb, string arg)
         {
             if (verb == "room") return Room.Drive(arg ?? "");
+            if (verb == "handles") return Handles.Drive(arg ?? "");
+            if (verb == "sky") return Sky.Drive(arg ?? "");
+            if (verb == "prefs") return Prefs.Line();
             if (verb == "open")
             {
                 Request(arg);
@@ -1747,6 +1899,8 @@ namespace BotCore.Client
                 .Append(" typed=").Append(Token(_typed)).Append(" typeopt=").Append(Token(_typeName))
                 .Append(" pinned=").Append(_pinned ? 1 : 0).Append(" follow=").Append(FollowError().ToString("0.000", CultureInfo.InvariantCulture))
                 .Append(" step=").Append(Num(_stepValue, "0.###")).Append(" deg=").Append(Num(_degValue, "0.#")).Append(" numfor=").Append(Token(_numFor))
+                .Append(" made=").Append(_justMade == null ? "-" : _justMade.Id + ":" + _justMade.Hash)
+                .Append(" ").Append(Prefs.Line()).Append(" ").Append(Handles.Brief())
                 .Append(" status=").Append(Token(_statusText));
             if (_kbShown && _kb != null) sb.Append(" kbat=").Append(V(_kb.transform.position)).Append(" kbhalf=").Append(_kbHalf.ToString("0.000", CultureInfo.InvariantCulture));
             int pics = 0, letters = 0;

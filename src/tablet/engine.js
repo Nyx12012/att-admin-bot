@@ -186,7 +186,9 @@ class Tablet {
       const at = all.length ? Math.min(env.at, Math.max(0, all.length - 1)) : 0;
       return { ok: true, title: p.title, status: p.status, rows: all.slice(at, at + env.n), total: all.length, at, r: p.r };
     }
-    return { ok: p.ok !== false, title: p.title, status: p.status, rows: p.rows || [], text: p.text || '' };
+    const out = { ok: p.ok !== false, title: p.title, status: p.status, rows: p.rows || [], text: p.text || '' };
+    for (const k of ['pick', 'spot', 'seat']) if (p[k]) out[k] = p[k];
+    return out;
   }
 
   async route(env, r) {
@@ -218,6 +220,7 @@ class Tablet {
       const [label, detail] = LABELS[a];
       rows.push(row(a, label, a === 'plots' && env.staff ? 'list, create, edit, delete' : detail));
     }
+    if (newer(env.client, 1, 8) && ['spawn', 'move', 'players'].some((a) => env.pages.includes(a))) rows.push(row('settings', 'Settings', 'moving, the menu and buttons', { m: 'o' }));
     return page(`${this.name()} Menu`, rows, { r: 'home', status: rows.length ? '' : 'Nothing here for you yet.' });
   }
 

@@ -55,8 +55,12 @@ buttons without a new client.
   the tablet: Spawn a prefab (every prefab the game can spawn), Spawn an item (items only, with
   pictures, material and forged), and Move things. Search with the game's keyboard, page through
   the results, pick one, pick an amount, Spawn. Undo last spawn removes what you spawned in the last
-  10 minutes, if it is still there unchanged. The move pad moves what is near you or what you just
-  spawned in the direction you look, up and down, turns and tilts it, and Undo move puts it back.
+  10 minutes, if it is still there unchanged. After a spawn, Move it opens the Move tab with the new
+  thing picked. Move things picks what is near you or what you just spawned. Three ways to move it,
+  all at once or as you like in Settings: grab handles on the thing itself (close your hand on an
+  arrow to slide it, on a ring to turn it, walk around it while you work), compass buttons (North,
+  South, East, West, Up, Down, and Yaw, Tip and Roll about the thing's own axes, the game's own
+  select move and rotate), or buttons that follow where you look. Undo move puts it back.
   Step and Angle have - and + buttons (0.01 to 5 m, 1 to 180 degrees), and tapping the value lets
   you type any step from 0.005 to 10 m or any angle from 0.5 to 180 degrees. The menu rides above
   your Social Tablet, so other players see you using your tablet; Pin here leaves it in the world and
@@ -64,10 +68,15 @@ buttons without a new client.
   the closest one of the chosen prefab for moving, and Remove deletes the picked thing after a second
   tap. Walking 3 m from a pinned menu closes it. Only you see the menu; others see your tablet. The
   keyboard opens beside the tablet, on your free hand's side, and holds still while you type.
-- **Control room** (staff, on the Players page): six big boards in a ring around you. Players, a
-  live Map with every player and the server's fps, memory and uptime, Cleanup, Commands, Spawn and
-  Server. Each board works like a tablet page; tap a dot on the map to open that player. Only you
-  see it. Walking 3.5 m out of it or Close shuts it.
+- **Control room** (staff, on the Players page): lifts you to a staff room high above the map, a
+  dark floor with six big boards in a ring around you: Players, a live Map with every player and the
+  server's fps, memory and uptime, Cleanup, Commands, Spawn and Server. Each board works like a
+  tablet page; tap a dot on the map to open that player. Up to eight staff can be up there at once
+  and see each other. Leave on any board puts you back where you stood. Boards here opens the same
+  boards where you stand instead. If you quit while up there, the bot sends you back when you join.
+- **Settings** (on the bot menu, and bottom right of the big menu): grab handles on or off, compass
+  or look buttons, handle axes, snapping, where the menu opens, button buzz, and whether a closed
+  fist presses buttons (no by default). Saved on your PC.
 - **Commands**: every bot command as a form. Options are picked from lists: online players,
   items (in your hands, recent, shop, sell list, A to Z), numbers, choices.
 
@@ -79,9 +88,10 @@ It turns grey while the bot is not connected. The client needs no Discord link: 
 knows who you are.
 
 The big menu needs BotCore.Client 1.7 and BotCore.Server 1.7. With an older half the Spawn page says
-which one to update.
+which one to update. Handles, compass buttons, Settings and the sky control room need BotCore.Client
+1.8 and bot 2.5; BotCore.Server 1.7 is enough.
 
-The item pictures in the menu come from Hazy's Item List, a community sheet. A client built with
+The item pictures in the menu come from Hazy's Item List, a community sheet, used with Hazy's OK. A client built with
 `-NoIcons` shows a letter for every row instead.
 
 ## The bot tablet

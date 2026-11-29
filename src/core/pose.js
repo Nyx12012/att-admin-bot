@@ -74,7 +74,21 @@ const TURNS = {
   tiltf: ['right', 1, 'tilted away'],
   tiltb: ['right', -1, 'tilted back'],
 };
-const DIRS = [...Object.keys(MOVES), ...Object.keys(TURNS), 'level'];
+const WORLD = {
+  n: [[0, 0, 1], 'north'],
+  s: [[0, 0, -1], 'south'],
+  e: [[1, 0, 0], 'east'],
+  w: [[-1, 0, 0], 'west'],
+};
+const OWN = {
+  yawl: [[0, 1, 0], -1, 'turned left'],
+  yawr: [[0, 1, 0], 1, 'turned right'],
+  pitchf: [[1, 0, 0], 1, 'tipped forward'],
+  pitchb: [[1, 0, 0], -1, 'tipped back'],
+  rolll: [[0, 0, 1], 1, 'rolled left'],
+  rollr: [[0, 0, 1], -1, 'rolled right'],
+};
+const DIRS = [...Object.keys(MOVES), ...Object.keys(TURNS), ...Object.keys(WORLD), ...Object.keys(OWN), 'level'];
 
 function moved(pos, rot, dir, step, deg, yaw) {
   const h = headings(yaw);
@@ -89,6 +103,15 @@ function moved(pos, rot, dir, step, deg, yaw) {
     const m = mul(axis(ax[k], sign * deg * RAD), fromEuler(rot));
     return { pos: pos.slice(), rot: toEuler(m), label: `${word} ${deg} degrees` };
   }
+  if (WORLD[dir]) {
+    const [v, word] = WORLD[dir];
+    return { pos: pos.map((p, i) => p + v[i] * step), rot: rot.slice(), label: `${step} m ${word}` };
+  }
+  if (OWN[dir]) {
+    const [v, sign, word] = OWN[dir];
+    const m = mul(fromEuler(rot), axis(v, sign * deg * RAD));
+    return { pos: pos.slice(), rot: toEuler(m), label: `${word} ${deg} degrees` };
+  }
   if (dir === 'level') {
     const e = toEuler(fromEuler(rot));
     return { pos: pos.slice(), rot: [0, e[1], 0], label: 'levelled' };
@@ -96,4 +119,15 @@ function moved(pos, rot, dir, step, deg, yaw) {
   return null;
 }
 
-module.exports = { moved, fromEuler, toEuler, headings, DIRS };
+function posed(from, pos, rot) {
+  const p = (pos || []).map(Number);
+  const r = (rot || []).map(Number);
+  if (p.length !== 3 || r.length !== 3 || ![...p, ...r].every(Number.isFinite)) return { error: 'The place or turn did not come through.' };
+  const far = Math.hypot(p[0] - from[0], p[1] - from[1], p[2] - from[2]);
+  if (far > MAX_DRAG) return { error: `That is ${Math.round(far)} m from where it was. One drag moves at most ${MAX_DRAG} m.` };
+  return { pos: p.map((v) => Math.round(v * 1000) / 1000), rot: toEuler(fromEuler(r)), far };
+}
+
+const MAX_DRAG = 50;
+
+module.exports = { moved, posed, fromEuler, toEuler, headings, DIRS, MAX_DRAG };

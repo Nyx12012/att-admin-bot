@@ -72,7 +72,7 @@ namespace BotCore.Client
             internal Color NoteColour = Color.white;
         }
 
-        internal static bool IsOpen;
+        internal static bool IsOpen, SkyMode;
         static bool _want;
         static readonly List<Board> Boards = new List<Board>();
         static readonly List<Dot> DotList = new List<Dot>();
@@ -114,7 +114,7 @@ namespace BotCore.Client
             }
             Vector3 flat = pc.Head.position - _centre;
             flat.y = 0f;
-            if (flat.sqrMagnitude > Leave * Leave)
+            if (!SkyMode && flat.sqrMagnitude > Leave * Leave)
             {
                 Shut("walked away");
                 return;
@@ -488,6 +488,8 @@ namespace BotCore.Client
             Lit(b, id, on);
         }
 
+        static float _fistSaid;
+
         static void Fingers(PlayerController pc, float now)
         {
             IHasFingertips hf = pc as IHasFingertips;
@@ -507,6 +509,15 @@ namespace BotCore.Client
                 {
                     Transform tip = hand == 0 ? l : r;
                     Vector3 p = tip == null ? new Vector3(0f, 0f, 1000f) : b.Root.transform.InverseTransformPoint(tip.position);
+                    if (tip != null && !Hands.CanPress(pc, hand))
+                    {
+                        if (b.Touch.Covers(p.x, p.y, p.z) && now >= _fistSaid)
+                        {
+                            _fistSaid = now + 1f;
+                            Mod.Ev("room-fist", "board=" + b.Area + " hand=" + (hand == 0 ? "left" : "right"));
+                        }
+                        p = new Vector3(0f, 0f, 1000f);
+                    }
                     Xs[hand] = p.x;
                     Ys[hand] = p.y;
                     Zs[hand] = p.z;
@@ -514,12 +525,7 @@ namespace BotCore.Client
                 string id = b.Touch.Update(Xs, Ys, Zs, 2, b.Pads, now);
                 if (id == null) continue;
                 Mod.Ev("room-touch", "board=" + b.Area + " pad=" + id + " hand=" + (b.Touch.DownTouch == 0 ? "left" : "right"));
-                try
-                {
-                    Controller c = b.Touch.DownTouch == 0 ? pc.LeftController : pc.RightController;
-                    if (c != null) c.TriggerHaptic(0.35f, 0.05f, 80f);
-                }
-                catch (Exception) { }
+                Hands.Buzz(pc, b.Touch.DownTouch);
                 Pressed(b, id);
             }
         }
@@ -560,7 +566,8 @@ namespace BotCore.Client
             b.Dirty = true;
             if (id == "close")
             {
-                Shut("close");
+                if (SkyMode) Sky.Leave();
+                else Shut("close");
                 return;
             }
             if (id == "home")
@@ -757,7 +764,7 @@ namespace BotCore.Client
             b.Dirty = false;
             if (b.Area != "map") Pad(b, "back", "Back", b.Back.Count > 0 ? BigMenu.Ink : BigMenu.Grey, false);
             Pad(b, "home", b.Area == "map" ? "Refresh" : "Home", BigMenu.Ink, false);
-            Pad(b, "close", "Close", BigMenu.Ink, false);
+            Pad(b, "close", SkyMode ? "Leave" : "Close", BigMenu.Ink, false);
             string status = b.Note.Length > 0 ? b.Note : b.Loading ? "Asking the bot" : b.Now != null ? b.Now.Status : "";
             Color sc = b.Note.Length > 0 ? b.NoteColour : b.Now != null && b.Now.Bad ? BigMenu.Bad : BigMenu.Grey;
             b.Status.Show(MenuText.Cut(status, MenuText.CharsFor(W - 0.02f, StatusText)), sc);

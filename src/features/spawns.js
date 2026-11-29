@@ -1,5 +1,5 @@
 const { prefabName, vec, vecText, UserError } = require('../game/text');
-const { moved } = require('../core/pose');
+const { moved, posed } = require('../core/pose');
 
 const KEEP = 5;
 const WINDOW_MS = 10 * 60000;
@@ -109,6 +109,19 @@ class Spawns {
     if (!next) throw new UserError('Unknown move.');
     await this.place(server, id, now, next.pos, next.rot);
     return { name: now.name, label: next.label, pos: next.pos, rot: next.rot };
+  }
+
+  async set(server, actor, id, hash, pos, rot) {
+    const now = await this.info(server, id);
+    if (!now || now.hash !== hash) throw new UserError('That thing is gone or changed. Refresh the list.');
+    if (now.parent) throw new UserError(`${now.name || 'That'} is held or in a slot, so it cannot be moved.`);
+    if (!now.pos || !now.rot) throw new UserError('The game did not say where that is.');
+    const next = posed(now.pos, pos, rot);
+    if (next.error) throw new UserError(next.error);
+    const sk = `${this.key(server, actor)}:${id}`;
+    if (!this.starts.has(sk) || this.starts.get(sk).hash !== hash) this.starts.set(sk, { hash, pos: now.pos, rot: now.rot, name: now.name });
+    await this.place(server, id, now, next.pos, next.rot);
+    return { name: now.name, pos: next.pos, rot: next.rot, far: next.far };
   }
 
   async remove(server, id, hash) {

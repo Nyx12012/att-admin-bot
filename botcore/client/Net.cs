@@ -166,6 +166,7 @@ namespace BotCore.Client
         internal static void OnConnection(Connection c)
         {
             if (c == null) return;
+            Mod.Ev("net-reset", "why=connection had=" + (Current != null ? 1 : 0) + " same=" + (ReferenceEquals(c, _server) ? 1 : 0));
             _server = c;
             Current = null;
             _hellos = 0;
@@ -181,6 +182,7 @@ namespace BotCore.Client
         static void OnDisconnected(Connection c)
         {
             if (c != _server) return;
+            Mod.Ev("net-reset", "why=disconnected had=" + (Current != null ? 1 : 0));
             _server = null;
             Current = null;
         }

@@ -15,7 +15,7 @@ namespace BotCore.Client
 {
     public class Mod : MelonMod
     {
-        public const string Version = "1.7.0";
+        public const string Version = "1.8.1";
         internal static MelonLogger.Instance Log;
 
         static readonly Dictionary<string, float> quietUntil = new Dictionary<string, float>();
@@ -38,6 +38,7 @@ namespace BotCore.Client
                     return;
                 }
                 _on = Hooks.Apply(HarmonyInstance);
+                Prefs.Load();
                 if (_on) Log.Msg("BotCore.Client " + Version + " ready: the bot bubble shows on servers with BotCore.Server 1.6.0 or newer.");
             }
             catch (Exception e)
@@ -53,6 +54,7 @@ namespace BotCore.Client
             Step("tablet", BotTablet.Tick);
             Step("menu", BigMenu.Tick);
             Step("room", Room.Tick);
+            Step("sky", Sky.Tick);
         }
 
         static void Step(string name, Action a)

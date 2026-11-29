@@ -362,6 +362,11 @@ namespace BotCore.Client
             get { return _downTouch; }
         }
 
+        internal bool Covers(float x, float y, float z)
+        {
+            return z >= -Front && z <= Behind && x >= -Width / 2 - Margin && x <= Width / 2 + Margin && y >= -Height / 2 - Margin && y <= Height / 2 + Margin;
+        }
+
         internal string Update(float[] xs, float[] ys, float[] zs, int count, List<MenuPad> pads, double now)
         {
             MenuPad hit = null;
