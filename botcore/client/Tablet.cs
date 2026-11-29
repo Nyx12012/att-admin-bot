@@ -58,6 +58,11 @@ namespace BotCore.Client
 
         static Ui session;
         static SocialTablet lastLocal;
+
+        internal static SocialTablet Local
+        {
+            get { return lastLocal != null && lastLocal.gameObject.activeInHierarchy ? lastLocal : null; }
+        }
         static bool waiting;
         static float waitUntil;
         static bool homeQueued;
@@ -149,6 +154,20 @@ namespace BotCore.Client
                 }
             }
             dirty = true;
+        }
+
+        internal static TextRenderer TextDonor()
+        {
+            SocialTablet t = lastLocal;
+            if (t == null) return null;
+            TextRenderer first = null;
+            foreach (TextRenderer tr in t.GetComponentsInChildren<TextRenderer>(true))
+            {
+                if (tr == null || tr.Font == null || tr.name.StartsWith("Bot")) continue;
+                if (tr.name == "Title") return tr;
+                if (first == null) first = tr;
+            }
+            return first;
         }
 
         internal static void OnStartup(SocialTablet t)

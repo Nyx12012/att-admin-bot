@@ -1,5 +1,8 @@
 param(
-    [string]$Game = 'C:\Program Files (x86)\Steam\steamapps\common\A Township Tale'
+    [string]$Game = 'C:\Program Files (x86)\Steam\steamapps\common\A Township Tale',
+    [switch]$NoIcons,
+    [ValidateSet('both', 'server', 'client')]
+    [string]$Only = 'both'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -28,5 +31,14 @@ function Build($name, $src, $extra) {
     Write-Host ("Built {0}  {1} bytes  sha256 {2}" -f $dll.FullName, $dll.Length, (Get-FileHash $out -Algorithm SHA256).Hash.ToLower())
 }
 
-Build 'BotCore.Server.dll' @(Get-ChildItem $here -Filter '*.cs' | ForEach-Object { $_.FullName }) @()
-Build 'BotCore.Client.dll' @(Get-ChildItem $client -Filter '*.cs' | ForEach-Object { $_.FullName }) @("/resource:$(Join-Path $client 'icon.png'),BotCore.Client.icon.png")
+$res = @("/resource:$(Join-Path $client 'icon.png'),BotCore.Client.icon.png")
+$pack = Join-Path $client 'icons.pack'
+if (-not $NoIcons -and (Test-Path $pack)) {
+    $res += "/resource:$pack,BotCore.Client.icons.pack"
+    Write-Host "Item pictures: $pack"
+} else {
+    Write-Host 'Item pictures: none, the menu shows letters'
+}
+
+if ($Only -ne 'client') { Build 'BotCore.Server.dll' @(Get-ChildItem $here -Filter '*.cs' | ForEach-Object { $_.FullName }) @() }
+if ($Only -ne 'server') { Build 'BotCore.Client.dll' @(Get-ChildItem $client -Filter '*.cs' | ForEach-Object { $_.FullName }) $res }

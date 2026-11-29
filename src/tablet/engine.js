@@ -8,7 +8,7 @@ const { parse, row, page } = require('./ui');
 const { Forms } = require('./forms');
 const pages = require('./pages');
 
-const AREAS = ['shop', 'sell', 'me', 'plots', 'actions', 'players', 'spawn', 'cleanup', 'server', 'commands'];
+const AREAS = ['shop', 'sell', 'me', 'plots', 'actions', 'players', 'spawn', 'move', 'cleanup', 'server', 'commands'];
 const LABELS = {
   shop: ['Shop', 'buy things, sent to your mailbox'],
   sell: ['Sell', 'sell what you carry to the bot'],
@@ -17,12 +17,13 @@ const LABELS = {
   actions: ['Actions', 'things your role can do'],
   players: ['Players', 'bring, heal, kick, ban and more'],
   spawn: ['Spawn', 'items for you or a player'],
+  move: ['Move', 'move things near you'],
   cleanup: ['Cleanup', 'clear items near you and more'],
   server: ['Server', 'time, save, restart'],
   commands: ['Commands', 'every bot command'],
 };
 const LIFT = {
-  players: { level: 'admin', keys: ['kick', 'ban.add', 'tp.summon', 'tp.goto', 'heal', 'kill', 'godmode', 'player.info', 'player.inventory', 'player.stats'] },
+  players: { level: 'admin', keys: ['kick', 'ban.add', 'tp.summon', 'tp.goto', 'heal', 'kill', 'godmode', 'player.info', 'player.inventory', 'player.stats', 'tablet.block', 'tablet.unblock'] },
   spawn: { level: 'owner', keys: ['spawn', 'mail', 'kit.give'] },
   cleanup: { level: 'admin', keys: ['cleanup.run', 'cleanup.preview', 'cleanup.sweep', 'cleanup.list', 'despawn'] },
   server: { level: 'admin', keys: ['time.day', 'time.night', 'time.set', 'save.now', 'save.backup', 'restart', 'shutdown', 'festival.list', 'festival.start', 'festival.stop', 'status', 'players', 'announce.list', 'settings.show'] },
@@ -49,6 +50,11 @@ function cut(s, max) {
 
 function atLeast(text, major, minor) {
   const m = String(text || '').match(/^BotCore (\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor));
+}
+
+function newer(version, major, minor) {
+  const m = String(version || '').match(/^(\d+)\.(\d+)/);
   return Boolean(m) && (Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor));
 }
 
@@ -158,6 +164,7 @@ class Tablet {
     const route = parse(ask.go);
     if (route.area !== 'home' && !allowedPages.includes(route.area)) throw new UserError('Your role cannot use that page on this server.');
     const env = await this.env(server, player, allowedPages, roles, int(ask.at, 0, 100000, 0), int(ask.n, 1, 8, 3));
+    env.client = str(data.client, 16);
     return this.shape(env, await this.route(env, route));
   }
 
@@ -187,6 +194,20 @@ class Tablet {
     const [verb, ...rest] = r.path;
     if (verb === 'w' || verb === 'p' || verb === 'x') return this.form(env, r.area, verb, rest, r.q);
     return pages[r.area](this, env, verb || '', r.q);
+  }
+
+  menuBlock(env) {
+    if (!atLeast(env.server.botcore, 1, 7)) return 'The big menu needs BotCore.Server 1.7 or newer on this server. Ask the server owner to update it.';
+    if (!newer(env.client, 1, 7)) return 'Update BotCore.Client to 1.7 for the big menu: github.com/Nyx12012/att-admin-bot/releases';
+    return null;
+  }
+
+  canType(env) {
+    return !this.menuBlock(env);
+  }
+
+  actor(env) {
+    return env.discordId || `game:${env.player}`;
   }
 
   home(env) {
@@ -393,3 +414,4 @@ module.exports = Tablet;
 module.exports.fit = fit;
 module.exports.atLeast = atLeast;
 module.exports.AREAS = AREAS;
+module.exports.newer = newer;

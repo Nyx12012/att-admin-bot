@@ -190,7 +190,7 @@ computer, connect the two over a VPN (Tailscale, WireGuard) or an SSH tunnel, th
 
 ## Optional: BotCore
 
-For `/atm`, `/mail`, `/shop`, `/sell`, `/balance` and `/withdraw`, put `BotCore.Server.dll` (1.6.0 or
+For `/atm`, `/mail`, `/shop`, `/sell`, `/balance` and `/withdraw`, put `BotCore.Server.dll` (1.7.0 or
 newer) in the game server's `Mods` folder and restart the server. Delete an older `BotCore.dll` there:
 BotCore.Server replaces it. See [botcore/README.md](botcore/README.md).
 
@@ -200,12 +200,18 @@ Players who put `BotCore.Client.dll` in their own game's `Mods` folder get a Bot
 quick access wheel of your server. It opens the bot on their tablet, each page only for the roles you
 allow in `UserData\BotCore\tablet.txt` on the server. Shop, Sell, Me, Plots and Actions are open to
 everyone at first, Players and Cleanup to the roles `owner`, `admin` and `moderator` from the Server
-launcher's Edit Roles, Server and Commands to `owner` and `admin`, and Spawn to `owner`. Share the
-client DLL with your players, for example in a Discord channel. Client 1.6 needs BotCore.Server 1.6
-on the server, and the other way round; each tells the player when the other side is too old.
+launcher's Edit Roles, Server, Commands and Move to `owner` and `admin`, and Spawn to `owner`. Share
+the client DLL with your players, for example in a Discord channel. The big spawn and move menu
+needs BotCore.Client 1.7 and BotCore.Server 1.7; with an older half the Spawn page says which one to
+update.
+
+To turn the tablet off for one player, use `/tablet block`, the Block tablet button on the Players
+page, or `blocked = name` in `tablet.txt`. `!name` on one page line keeps that player off that page
+only.
 
 If you used the tablet with 2.2, your `tablet.txt` keeps its old lines and the new pages use these
-defaults. Its old `admin` line now means Players.
+defaults (2.4 adds `move = owner, admin` and an empty `blocked =` line). Its old `admin` line now
+means Players.
 
 ## Troubleshooting
 

@@ -10,5 +10,6 @@ logs/
 node/
 node.part/
 botcore/bin/
+botcore/client/icons.pack
 *.log
 test/

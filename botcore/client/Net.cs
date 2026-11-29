@@ -128,8 +128,18 @@ namespace BotCore.Client
         {
             internal Action<JObject> Done;
             internal float Until;
+            internal bool Quiet;
         }
 
+        sealed class Later
+        {
+            internal string Route;
+            internal int At, N;
+            internal Action<JObject> Done;
+            internal bool Quiet;
+        }
+
+        static readonly List<Later> Line = new List<Later>();
         static readonly object Gate = new object();
         static readonly Queue<KeyValuePair<uint, string>> Inbox = new Queue<KeyValuePair<uint, string>>();
         static readonly Dictionary<int, Waiter> Waiters = new Dictionary<int, Waiter>();
@@ -145,7 +155,12 @@ namespace BotCore.Client
 
         internal static bool Busy
         {
-            get { return Waiters.Count > 0; }
+            get
+            {
+                foreach (Waiter w in Waiters.Values) if (!w.Quiet) return true;
+                foreach (Later l in Line) if (!l.Quiet) return true;
+                return false;
+            }
         }
 
         internal static void OnConnection(Connection c)
@@ -207,6 +222,12 @@ namespace BotCore.Client
                 _nextHello = now + 6f;
                 Wire.Send(_server, Wire.Hello, Mod.Version);
             }
+            if (Waiters.Count == 0 && Line.Count > 0)
+            {
+                Later next = Line[0];
+                Line.RemoveAt(0);
+                Send(next.Route, next.At, next.N, next.Done, next.Quiet);
+            }
             if (Waiters.Count == 0) return;
             List<int> late = null;
             foreach (KeyValuePair<int, Waiter> kv in Waiters)
@@ -262,6 +283,13 @@ namespace BotCore.Client
         static void Fail(string text)
         {
             foreach (int id in new List<int>(Waiters.Keys)) Finish(id, Failure(text));
+            List<Later> queued = new List<Later>(Line);
+            Line.Clear();
+            foreach (Later l in queued)
+            {
+                try { l.Done(Failure(text)); }
+                catch (Exception e) { Mod.Log.Error("A tablet answer could not be shown: " + e); }
+            }
         }
 
         internal static JObject Failure(string text)
@@ -273,6 +301,31 @@ namespace BotCore.Client
         }
 
         internal static void Ask(string route, int at, int n, Action<JObject> done)
+        {
+            Ask(route, at, n, done, false);
+        }
+
+        internal static void Ask(string route, int at, int n, Action<JObject> done, bool quiet)
+        {
+            if (_server == null || Current == null)
+            {
+                done(Failure("This server has no bot tablet."));
+                return;
+            }
+            if (Waiters.Count > 0 || Line.Count > 0)
+            {
+                if (Line.Count >= 32)
+                {
+                    done(Failure("Too many requests are waiting. Try again in a moment."));
+                    return;
+                }
+                Line.Add(new Later { Route = route, At = at, N = n, Done = done, Quiet = quiet });
+                return;
+            }
+            Send(route, at, n, done, quiet);
+        }
+
+        static void Send(string route, int at, int n, Action<JObject> done, bool quiet)
         {
             if (_server == null || Current == null)
             {
@@ -291,7 +344,7 @@ namespace BotCore.Client
                 done(Failure("The request could not be sent."));
                 return;
             }
-            Waiters[id] = new Waiter { Done = done, Until = Time.realtimeSinceStartup + AnswerSeconds };
+            Waiters[id] = new Waiter { Done = done, Until = Time.realtimeSinceStartup + AnswerSeconds, Quiet = quiet };
         }
     }
 }

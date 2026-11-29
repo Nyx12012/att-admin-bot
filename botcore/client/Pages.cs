@@ -188,12 +188,17 @@ namespace BotCore.Client
                 Warn = Int(o, "w", 0) == 1,
                 IsText = mode == "x" || key.Length == 0,
             };
-            if (!r.IsText) r.Run = delegate { Tap(key, mode); };
+            string label = Str(o, "t");
+            if (!r.IsText && mode == "o") r.Run = delegate { Mod.Ev("tablet-open", "what=" + key); BigMenu.Request(key); };
+            else if (!r.IsText && mode == "k") r.Run = delegate { BigMenu.TypeFor(key, label, detail); };
+            else if (!r.IsText) r.Run = delegate { Tap(key, mode); };
             return r;
         }
 
         static void Tap(string route, string mode)
         {
+            int cut = route.IndexOf('?');
+            Mod.Ev("tablet-press", "go=" + (cut < 0 ? route : route.Substring(0, cut)).Replace(' ', '_'));
             int depth = BotTablet.Depth + (mode == "s" ? 0 : mode == "u" ? -1 : 1);
             int per = BotTablet.PerFor(depth);
             Net.Ask(route, 0, per, delegate(JObject a)

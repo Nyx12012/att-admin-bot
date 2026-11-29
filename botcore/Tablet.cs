@@ -32,6 +32,9 @@ namespace BotCore
 
         [JsonProperty("ask")]
         public string Ask { get; set; }
+
+        [JsonProperty("client")]
+        public string ClientVersion { get; set; }
     }
 
     public static class TabletWire
@@ -123,18 +126,21 @@ namespace BotCore
 
     public static class TabletHost
     {
-        static readonly string[] Order = new string[] { "shop", "sell", "me", "plots", "actions", "players", "spawn", "cleanup", "server", "commands" };
+        static readonly string[] Order = new string[] { "shop", "sell", "me", "plots", "actions", "players", "spawn", "move", "cleanup", "server", "commands" };
+        const string Blocked = "blocked";
+        const string Off = "The bot tablet is off for you on this server.";
         const int RouteMax = 400;
         const string UpdateClient = "Update BotCore.Client to 1.6: github.com/Nyx12012/att-admin-bot/releases";
         const float TimeoutSeconds = 30f;
         const float SweepSeconds = 2f;
         const float PingSeconds = 5f;
-        static readonly TabletAsk Ping = new TabletAsk { Id = -1, Player = "", Pages = new string[0], Roles = new string[0], Ask = "" };
+        static readonly TabletAsk Ping = new TabletAsk { Id = -1, Player = "", Pages = new string[0], Roles = new string[0], Ask = "", ClientVersion = "" };
 
         sealed class Client
         {
             public bool Hello;
             public bool Routes;
+            public string Version = "";
             public string Sent;
             public int Waiting;
             public float Tokens = 5f;
@@ -218,8 +224,9 @@ namespace BotCore
                 + "# Players, spawn, cleanup and server: what is on them works for anyone who sees them.\r\n"
                 + "# Commands: every bot command, with the same rules as on Discord.\r\n"
                 + "shop = everyone\r\nsell = everyone\r\nme = everyone\r\nplots = everyone\r\nactions = everyone\r\n"
-                + "players = owner, admin, moderator\r\nspawn = owner\r\ncleanup = owner, admin, moderator\r\n"
-                + "server = owner, admin\r\ncommands = owner, admin\r\n";
+                + "# Put !name on a line to keep one player off that page. blocked = names or roles turns the tablet off for them.\r\n"
+                + "players = owner, admin, moderator\r\nspawn = owner\r\nmove = owner, admin\r\ncleanup = owner, admin, moderator\r\n"
+                + "server = owner, admin\r\ncommands = owner, admin\r\nblocked = \r\n";
         }
 
         static Dictionary<string, List<string>> Defaults()
@@ -232,6 +239,8 @@ namespace BotCore
             d["actions"] = new List<string> { "everyone" };
             d["players"] = new List<string> { "owner", "admin", "moderator" };
             d["spawn"] = new List<string> { "owner" };
+            d["move"] = new List<string> { "owner", "admin" };
+            d[Blocked] = new List<string>();
             d["cleanup"] = new List<string> { "owner", "admin", "moderator" };
             d["server"] = new List<string> { "owner", "admin" };
             d["commands"] = new List<string> { "owner", "admin" };
@@ -249,7 +258,7 @@ namespace BotCore
                 if (eq <= 0) continue;
                 string page = line.Substring(0, eq).Trim().ToLowerInvariant();
                 if (page == "admin") page = "players";
-                if (Array.IndexOf(Order, page) < 0) continue;
+                if (page != Blocked && Array.IndexOf(Order, page) < 0) continue;
                 List<string> roles = new List<string>();
                 foreach (string part in line.Substring(eq + 1).Split(','))
                 {
@@ -306,13 +315,26 @@ namespace BotCore
             return list;
         }
 
-        public static List<string> PagesFor(List<string> roles, Dictionary<string, List<string>> rules)
+        public static bool IsBlocked(string name, List<string> roles, Dictionary<string, List<string>> rules)
+        {
+            List<string> list;
+            if (!rules.TryGetValue(Blocked, out list) || list.Count == 0) return false;
+            string who = (name ?? "").Trim().ToLowerInvariant();
+            foreach (string b in list)
+                if ((who.Length > 0 && b == who) || roles.Contains(b)) return true;
+            return false;
+        }
+
+        public static List<string> PagesFor(string name, List<string> roles, Dictionary<string, List<string>> rules)
         {
             List<string> pages = new List<string>();
+            if (IsBlocked(name, roles, rules)) return pages;
+            string who = (name ?? "").Trim().ToLowerInvariant();
             foreach (string page in Order)
             {
                 List<string> allowed;
                 if (!rules.TryGetValue(page, out allowed)) continue;
+                if (who.Length > 0 && allowed.Contains("!" + who)) continue;
                 bool ok = allowed.Contains("everyone");
                 for (int i = 0; !ok && i < allowed.Count; i++) ok = roles.Contains(allowed[i]);
                 if (ok) pages.Add(page);
@@ -433,6 +455,7 @@ namespace BotCore
             {
                 cl.Hello = true;
                 cl.Routes = Newer(m.Payload, 1, 6);
+                cl.Version = CleanVersion(m.Payload);
                 SendMenu(m.Conn, cl, true);
                 return;
             }
@@ -458,14 +481,15 @@ namespace BotCore
             if (cl.Waiting > 0 && Waiting.ContainsKey(cl.Waiting)) { Refuse(m.Conn, clientId, "Wait for the last answer first."); return; }
             string name = NameOf(m.Conn);
             List<string> roles = RolesOf(m.Conn);
-            List<string> pages = PagesFor(roles, _rules);
+            if (IsBlocked(name, roles, _rules)) { Refuse(m.Conn, clientId, Off); return; }
+            List<string> pages = PagesFor(name, roles, _rules);
             bool open = page == "home" ? pages.Count > 0 : pages.Contains(page);
             if (string.IsNullOrEmpty(name) || !open) { Refuse(m.Conn, clientId, "Your role cannot use that page on this server."); return; }
             if (_event == null || !_event.HasListeners) { Refuse(m.Conn, clientId, "The bot is not connected right now."); return; }
             int id = _nextId++;
             Waiting[id] = new Pending { Conn = m.Conn, ClientId = clientId, Until = now + TimeoutSeconds };
             cl.Waiting = id;
-            TabletAsk ask = new TabletAsk { Id = id, Player = name, Pages = pages.ToArray(), Roles = roles.ToArray(), Ask = m.Payload };
+            TabletAsk ask = new TabletAsk { Id = id, Player = name, Pages = pages.ToArray(), Roles = roles.ToArray(), Ask = m.Payload, ClientVersion = cl.Version };
             _event.Invoke(delegate { return ask; });
         }
 
@@ -521,7 +545,7 @@ namespace BotCore
         static void SendMenu(Connection c, Client cl, bool force)
         {
             JObject o = new JObject();
-            List<string> pages = PagesFor(RolesOf(c), _rules);
+            List<string> pages = PagesFor(NameOf(c), RolesOf(c), _rules);
             if (cl.Routes) o["v"] = 2;
             o["name"] = _botName ?? "";
             o["bot"] = _event != null && _event.HasListeners;
@@ -529,6 +553,77 @@ namespace BotCore
             string text = o.ToString(Formatting.None);
             if (!force && text == cl.Sent) return;
             if (TabletWire.Send(c, TabletWire.Menu, text)) cl.Sent = text;
+        }
+
+        static string CleanVersion(string v)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (char ch in (v ?? "").Trim())
+            {
+                if (sb.Length >= 16) break;
+                if (char.IsDigit(ch) || ch == '.') sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        public static string Block(string name, bool on)
+        {
+            if (!_on) return "error tablet off";
+            string who = (name ?? "").Trim().ToLowerInvariant();
+            if (who.Length == 0 || who.Length > 64 || who.IndexOfAny(new char[] { ',', '=', '\r', '\n', '#' }) >= 0 || who.StartsWith("!")) return "error bad name";
+            try
+            {
+                string text = File.Exists(_config) ? File.ReadAllText(_config) : DefaultText();
+                string[] lines = text.Replace("\r\n", "\n").Split('\n');
+                int at = -1;
+                List<string> list = new List<string>();
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0 || line.Substring(0, eq).Trim().ToLowerInvariant() != Blocked) continue;
+                    at = i;
+                    foreach (string part in line.Substring(eq + 1).Split(','))
+                    {
+                        string r = part.Trim().ToLowerInvariant();
+                        if (r.Length > 0 && !list.Contains(r)) list.Add(r);
+                    }
+                }
+                bool had = list.Contains(who);
+                if (on && had) return "already " + who;
+                if (!on && !had) return "not blocked " + who;
+                if (on) list.Add(who);
+                else list.Remove(who);
+                string next = Blocked + " = " + string.Join(", ", list.ToArray());
+                List<string> outLines = new List<string>(lines);
+                if (at >= 0) outLines[at] = next;
+                else
+                {
+                    while (outLines.Count > 0 && outLines[outLines.Count - 1].Trim().Length == 0) outLines.RemoveAt(outLines.Count - 1);
+                    outLines.Add(next);
+                    outLines.Add("");
+                }
+                string tmp = _config + ".tmp";
+                File.WriteAllText(tmp, string.Join("\r\n", outLines.ToArray()));
+                if (File.Exists(_config)) File.Replace(tmp, _config, null);
+                else File.Move(tmp, _config);
+                LoadRules(true);
+                _nextSweep = 0f;
+                return (on ? "blocked " : "unblocked ") + who;
+            }
+            catch (Exception e)
+            {
+                return "error " + e.Message;
+            }
+        }
+
+        public static string BlockedText()
+        {
+            if (!_on) return "error tablet off";
+            List<string> list;
+            if (!_rules.TryGetValue(Blocked, out list) || list.Count == 0) return "blocked -";
+            return "blocked " + string.Join(",", list.ToArray());
         }
 
         public static bool Newer(string version, int major, int minor)
@@ -584,8 +679,9 @@ namespace BotCore
             {
                 if (!kv.Value.Hello) continue;
                 List<string> roles = RolesOf(kv.Key);
-                lines.Add((NameOf(kv.Key) ?? "?") + ": roles " + (roles.Count > 0 ? string.Join(",", roles.ToArray()) : "-")
-                    + ", pages " + string.Join(",", PagesFor(roles, _rules).ToArray()));
+                string who = NameOf(kv.Key);
+                lines.Add((who ?? "?") + ": client " + (kv.Value.Version.Length > 0 ? kv.Value.Version : "-") + ", roles " + (roles.Count > 0 ? string.Join(",", roles.ToArray()) : "-")
+                    + (IsBlocked(who, roles, _rules) ? ", blocked" : ", pages " + string.Join(",", PagesFor(who, roles, _rules).ToArray())));
             }
             return string.Join("\n", lines.ToArray());
         }
@@ -618,6 +714,24 @@ namespace BotCore
             public static string Roles(Player player)
             {
                 return TabletHost.RolesText(player);
+            }
+
+            [Command("block", "Turn the tablet off for one player, by name")]
+            public static string Block(string name)
+            {
+                return TabletHost.Block(name, true);
+            }
+
+            [Command("unblock", "Turn the tablet back on for one player")]
+            public static string Unblock(string name)
+            {
+                return TabletHost.Block(name, false);
+            }
+
+            [Command("blocked", "Names and roles the tablet is off for")]
+            public static string BlockedList()
+            {
+                return TabletHost.BlockedText();
             }
         }
     }

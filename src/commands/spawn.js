@@ -2,9 +2,10 @@ const { SlashCommandBuilder } = require('discord.js');
 const { addPlayer, addItem, addInt, addMaterial, addBool } = require('../core/opts');
 const items = require('../core/items');
 const materials = require('../core/materials');
-const { UserError } = require('../game/text');
+const { UserError, cleanText } = require('../game/text');
+const { denied } = require('../core/deny');
 
-async function give(server, name, item, count, extra = '', cap = 1) {
+async function give(server, name, item, count, extra = '', cap = 1, out = null) {
   const most = Math.max(1, cap);
   let made = 0;
   while (made < count) {
@@ -14,6 +15,7 @@ async function give(server, name, item, count, extra = '', cap = 1) {
       if (made === 0) throw new UserError(`The server refused to spawn ${item.name}: ${r.error}`);
       break;
     }
+    if (out) out.push(...(Array.isArray(r.result) ? r.result : r.result && typeof r.result === 'object' ? [r.result] : []));
     made += n;
   }
   return made;
@@ -37,17 +39,23 @@ module.exports = {
   async run(ctx) {
     const s = ctx.needOnline();
     const name = ctx.player();
-    const item = items.resolve(ctx.opt('item'));
+    let item = items.resolve(ctx.opt('item'));
     if (!item) throw new UserError(`No item matches "${ctx.opt('item')}". Pick one from the list.`);
+    const no = denied(item.hash);
+    if (no) throw new UserError(`${no} is on the bot's do-not-spawn list: it keeps spawning other things into the save.`);
+    const shown = item.unknown ? cleanText(ctx.opt('label') || '', 40) : '';
+    if (shown) item = { ...item, name: shown };
     const count = ctx.opt('amount') || 1;
     const material = materials.fromOption(ctx.opt('material'));
     if (material && !item.unknown && !item.material) throw new UserError(`**${item.name}** has no material part, so the game would ignore ${material.name}. Spawn it without a material, or spawn one of its parts instead.`);
     const cap = count > 1 ? await ctx.bot.economy.stackOf(s, item.hash) : 1;
-    const made = await give(s, name, item, count, `${material ? ` ${material.value}` : ''}${ctx.opt('forged') ? ' forged' : ''}`, cap);
+    const ids = [];
+    const made = await give(s, name, item, count, `${material ? ` ${material.value}` : ''}${ctx.opt('forged') ? ' forged' : ''}`, cap, ids);
     const label = item.unknown ? item.name : materials.named(item.name, material);
+    const kept = ctx.bot.spawns ? await ctx.bot.spawns.record(s, ctx.user.id, `${made} x ${label}`, ids).catch(() => null) : null;
     const pouches = pouchesOf(made, cap);
     const old = count > 1 && cap <= 1 && oldCore(s) ? ` They came one by one: stacks only come in pouches with BotCore.Server 1.6 or newer on the game server${s.botcore ? `, this one runs ${s.botcore}` : ''}.` : '';
     ctx.note(`${made} x ${label} (${item.hash}) to ${name}`);
-    return ctx.ok('Spawned', `${made} x **${label}** in front of ${name}${pouches ? `, in ${pouches} ${pouches === 1 ? 'pouch' : 'pouches'}` : ''}.${old}${material && item.unknown ? ` The bot has no record of this item, so it cannot say whether ${material.name} applied.` : ''}`);
+    return ctx.ok('Spawned', `${made} x **${label}** in front of ${name}${pouches ? `, in ${pouches} ${pouches === 1 ? 'pouch' : 'pouches'}` : ''}.${old}${material && item.unknown ? ` The bot has no record of this item, so it cannot say whether ${material.name} applied.` : ''}${kept ? ' Undo within 10 minutes: /unspawn, or Undo on the tablet.' : ''}`);
   },
 };

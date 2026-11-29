@@ -54,7 +54,8 @@ function leavesOf(registry) {
       if (HIDDEN.has(key)) continue;
       const options = (s.options || []).map((o) => ({ ...o, kind: kindOf(name, s.name, o) }));
       const fillable = options.every((o) => !o.required || (o.kind !== 'discord' && o.kind !== 'text'));
-      out.push({ name, sub: s.name, key, title: `/${name}${s.name ? ` ${s.name}` : ''}`, description: s.description || '', options: options.filter((o) => o.kind !== 'discord' && o.kind !== 'text'), fillable });
+      const typable = options.every((o) => !o.required || o.kind !== 'discord');
+      out.push({ name, sub: s.name, key, title: `/${name}${s.name ? ` ${s.name}` : ''}`, description: s.description || '', options: options.filter((o) => o.kind !== 'discord'), fillable, typable });
     }
   }
   return out;
@@ -77,7 +78,21 @@ class Forms {
   }
 
   visible(env, area, leaf) {
-    return leaf.fillable && this.t.may(env, area, leaf.name, leaf.sub);
+    return (leaf.fillable || (leaf.typable && this.t.canType(env))) && this.t.may(env, area, leaf.name, leaf.sub);
+  }
+
+  shown(env, leaf) {
+    const typing = this.t.canType(env);
+    return leaf.options.filter((o) => o.kind !== 'text' || typing);
+  }
+
+  typeRow(area, leaf, o, vals, shown) {
+    const rest = { ...vals };
+    delete rest[o.name];
+    const base = link(area, ['w', leaf.name, leaf.sub || NONE], rest);
+    const key = `${base}${base.includes('?') ? '&' : '?'}${encodeURIComponent(o.name)}=`;
+    const max = Math.min(150, o.max_length || 150);
+    return row(key, `${o.name}: ${shown || (o.required ? 'type' : 'not set')}`, `${o.description} (up to ${max})`.slice(0, 44), { m: 'k' });
   }
 
   values(leaf, q) {
@@ -89,6 +104,7 @@ class Forms {
   typed(leaf, q) {
     const out = {};
     for (const o of leaf.options) {
+      if (o.kind === 'text' && q[o.name] != null && String(q[o.name]).length > Math.min(150, o.max_length || 150)) throw new UserError(`${o.name} is too long.`);
       const v = q[o.name];
       if (v == null || v === '') continue;
       if (o.kind === 'bool') out[o.name] = v === 'true';
@@ -124,14 +140,16 @@ class Forms {
     if (!leaf || !this.visible(env, area, leaf)) throw new UserError('That command is not on the tablet for you.');
     const vals = this.values(leaf, q);
     const sub = leaf.sub || NONE;
-    const missing = leaf.options.filter((o) => o.required && vals[o.name] == null);
+    const opts = this.shown(env, leaf);
+    const missing = opts.filter((o) => o.required && vals[o.name] == null);
     const rows = [];
-    if (missing.length) rows.push({ k: '', t: 'Run', d: `pick ${missing.map((o) => o.name).join(' and ')} first`, m: 'x' });
-    else rows.push(row(link(area, ['x', leaf.name, sub], vals), 'Run', leaf.options.filter((o) => vals[o.name] != null).map((o) => this.show(o, vals[o.name])).join(', '), { c: 1 }));
-    const sorted = leaf.options.filter((o) => o.required).concat(leaf.options.filter((o) => !o.required));
+    if (missing.length) rows.push({ k: '', t: 'Run', d: `${missing.some((o) => o.kind === 'text') ? 'fill in' : 'pick'} ${missing.map((o) => o.name).join(' and ')} first`, m: 'x' });
+    else rows.push(row(link(area, ['x', leaf.name, sub], vals), 'Run', opts.filter((o) => vals[o.name] != null).map((o) => this.show(o, vals[o.name])).join(', '), { c: 1 }));
+    const sorted = opts.filter((o) => o.required).concat(opts.filter((o) => !o.required));
     for (const o of sorted) {
       const shown = this.show(o, vals[o.name]);
-      rows.push(row(link(area, ['p', leaf.name, sub, o.name], vals), `${o.name}: ${shown || (o.required ? 'pick' : 'not set')}`, o.description));
+      if (o.kind === 'text') rows.push(this.typeRow(area, leaf, o, vals, shown));
+      else rows.push(row(link(area, ['p', leaf.name, sub, o.name], vals), `${o.name}: ${shown || (o.required ? 'pick' : 'not set')}`, o.description));
     }
     if (leaf.options.length === 0) rows.push(...lines(leaf.description));
     return page(leaf.title, rows, { status: leaf.options.length ? leaf.description : '', r: link(area, ['w', leaf.name, sub], vals) });

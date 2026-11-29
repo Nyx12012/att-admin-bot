@@ -15,7 +15,7 @@ namespace BotCore.Client
 {
     public class Mod : MelonMod
     {
-        public const string Version = "1.6.1";
+        public const string Version = "1.7.0";
         internal static MelonLogger.Instance Log;
 
         static readonly Dictionary<string, float> quietUntil = new Dictionary<string, float>();
@@ -51,6 +51,8 @@ namespace BotCore.Client
             if (!_on) return;
             Step("network", Net.Tick);
             Step("tablet", BotTablet.Tick);
+            Step("menu", BigMenu.Tick);
+            Step("room", Room.Tick);
         }
 
         static void Step(string name, Action a)
@@ -66,6 +68,11 @@ namespace BotCore.Client
             if (quietUntil.TryGetValue(key, out until) && now < until) return;
             quietUntil[key] = now + 10f;
             Log.Warning(msg);
+        }
+
+        internal static void Ev(string name, string detail)
+        {
+            Log.Msg("ev " + name + (string.IsNullOrEmpty(detail) ? "" : " " + detail));
         }
 
         internal static void Say(string msg)

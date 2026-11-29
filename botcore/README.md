@@ -34,7 +34,7 @@ downloading off.
 1. Stop the game server.
 2. Put `BotCore.Server.dll` in the server's `Mods` folder. If an older `BotCore.dll` is there,
    delete it: BotCore.Server replaces it, and stays off while the old one is still there.
-3. Start the server. Its log shows `BotCore 1.6.0: 16 commands ready`, `The in-game bot tablet is
+3. Start the server. Its log shows `BotCore 1.7.0: 20 commands ready`, `The in-game bot tablet is
    on`, and `Started the Discord bot` when a copy of the bot is in `UserData`.
 
 ## BotCore.Client
@@ -50,7 +50,24 @@ buttons without a new client.
 - **Me**: your coins, Withdraw, a code to link Discord, your stats, where you are.
 - **Plots**: your plots for players; list, create, edit and delete for staff.
 - **Actions**: buttons the server owner made for your role.
-- **Players**, **Cleanup**, **Server**, **Spawn**: staff tools.
+- **Players**, **Cleanup**, **Server**, **Spawn**, **Move**: staff tools.
+- **The big menu**: Spawn and Move have buttons that open a large menu in front of you instead of
+  the tablet: Spawn a prefab (every prefab the game can spawn), Spawn an item (items only, with
+  pictures, material and forged), and Move things. Search with the game's keyboard, page through
+  the results, pick one, pick an amount, Spawn. Undo last spawn removes what you spawned in the last
+  10 minutes, if it is still there unchanged. The move pad moves what is near you or what you just
+  spawned in the direction you look, up and down, turns and tilts it, and Undo move puts it back.
+  Step and Angle have - and + buttons (0.01 to 5 m, 1 to 180 degrees), and tapping the value lets
+  you type any step from 0.005 to 10 m or any angle from 0.5 to 180 degrees. The menu rides above
+  your Social Tablet, so other players see you using your tablet; Pin here leaves it in the world and
+  Pinned puts it back. Amounts go up to 9999 for items (type them or use - and +). Find nearest picks
+  the closest one of the chosen prefab for moving, and Remove deletes the picked thing after a second
+  tap. Walking 3 m from a pinned menu closes it. Only you see the menu; others see your tablet. The
+  keyboard opens beside the tablet, on your free hand's side, and holds still while you type.
+- **Control room** (staff, on the Players page): six big boards in a ring around you. Players, a
+  live Map with every player and the server's fps, memory and uptime, Cleanup, Commands, Spawn and
+  Server. Each board works like a tablet page; tap a dot on the map to open that player. Only you
+  see it. Walking 3.5 m out of it or Close shuts it.
 - **Commands**: every bot command as a form. Options are picked from lists: online players,
   items (in your hands, recent, shop, sell list, A to Z), numbers, choices.
 
@@ -60,6 +77,12 @@ bubble again to put the tablet away.
 The bubble does not show on servers without BotCore.Server, or when your roles open no page there.
 It turns grey while the bot is not connected. The client needs no Discord link: the server already
 knows who you are.
+
+The big menu needs BotCore.Client 1.7 and BotCore.Server 1.7. With an older half the Spawn page says
+which one to update.
+
+The item pictures in the menu come from Hazy's Item List, a community sheet. A client built with
+`-NoIcons` shows a letter for every row instead.
 
 ## The bot tablet
 
@@ -74,18 +97,23 @@ plots = everyone
 actions = everyone
 players = owner, admin, moderator
 spawn = owner
+move = owner, admin
 cleanup = owner, admin, moderator
 server = owner, admin
 commands = owner, admin
+blocked =
 ```
 
-What is on Players, Spawn, Cleanup and Server works for anyone who sees the page. Commands uses the
+What is on Players, Spawn, Move, Cleanup and Server works for anyone who sees the page. Commands uses the
 same rules as Discord: the role `owner` counts as the bot owner, `admin` as a Discord admin, and a
 player who used `/link` also brings what their Discord roles were granted. An old `admin = ...` line
 from 2.2 is read as `players`.
 
 Use `everyone`, `nobody`, or role names from the Server launcher's Edit Roles (TavernLib's
-`users.json`), split by commas. Saved changes and role changes reach players within a few seconds,
+`users.json`), split by commas. `!name` on a line keeps one player off that page whatever their
+roles, for example `shop = everyone, !griefer`. `blocked = ` takes names and roles and turns the
+whole tablet off for them: no bubble, and every request is refused. `botcore tablet block <name>`,
+`/tablet block` and the Block tablet button on the Players page all edit that line. Saved changes and role changes reach players within a few seconds,
 no restart needed. Roles need a TavernLib with the roles API (1.5.3 or newer). Without it only pages
 set to `everyone` show.
 
@@ -110,7 +138,12 @@ actions are written to the bot's audit log as `<name> (in game)`.
   `single` when it does not stack
 - `botcore sweep near <player> <meters> [count|run]`: loose ground items around a player, counted
   or removed. Held, docked, mounted and protected items never count, nor a tablet someone summoned
-- `botcore tablet status`: players with the tablet, their roles and the pages they may open
+- `botcore near <player> [meters] [max]`: things near a player that can be moved, nearest first,
+  one per line as `<id> <prefab> <meters> <name>`. Players, held and docked items and tablets are
+  left out
+- `botcore tablet status`: players with the tablet, their client version, roles and pages
+- `botcore tablet block <name>`, `botcore tablet unblock <name>`, `botcore tablet blocked`: the
+  `blocked =` line of `tablet.txt`
 - `botcore tablet roles <player>`: the TavernLib roles of an online player, for job role prices
 - `botcore tablet hello` and `botcore tablet answer`: the bot's side of the tablet
 - `botcore heal`, `botcore stats`, `botcore sweep count|run`: older helpers. The bot does not use
@@ -127,4 +160,9 @@ Framework 4 compiler that ships with Windows.
 .\build.ps1 -Game "C:\path\to\A Township Tale"
 ```
 
-Both DLLs land in `botcore\bin`.
+Both DLLs land in `botcore\bin`. `-Only server` or `-Only client` builds one of them.
+
+The client embeds the item pictures from `botcore\client\icons.pack` when that file is there.
+`make-icons.py` makes it from a folder of `<prefab hash>.png` pictures with an `index.json`
+(`py -3 make-icons.py <folder> client\icons.pack`, needs Pillow). `-NoIcons` builds the client
+without pictures.

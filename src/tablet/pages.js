@@ -2,6 +2,10 @@ const crypto = require('crypto');
 const { UserError, own, quoteName, isSafeName } = require('../game/text');
 const { link, row, lines, page } = require('./ui');
 const { NONE } = require('./forms');
+const items = require('../core/items');
+const { denied } = require('../core/deny');
+const { DIRS } = require('../core/pose');
+const tabletCmd = require('../commands/tablet');
 
 const BUY = [1, 5, 10];
 const WITHDRAW = [10, 50, 100, 500, 1000, 5000];
@@ -345,13 +349,63 @@ async function players(t, env, verb, q) {
       x('player', 'info', { player: n }, 'Info', 'where, health, plot'),
     ].filter((r) => n.toLowerCase() !== env.player.toLowerCase() || !/^(Bring|TP to|Kick|Ban)$/.test(r.t));
     if (env.pages.includes('spawn')) rows.push(row(link('spawn', ['w', 'spawn', NONE], { player: n, amount: 1 }), 'Spawn for them', 'pick an item'));
+    if (n.toLowerCase() !== env.player.toLowerCase() && atLeast(s.botcore, 1, 7) && t.may(env, 'players', 'tablet', 'block')) {
+      const off = ((await tabletCmd.blockedList(s).catch(() => null)) || []).includes(n.toLowerCase());
+      rows.push(row(link('players', ['k'], { p: n, on: off ? 0 : 1 }), off ? 'Unblock tablet' : 'Block tablet', off ? 'give them the bot tablet back' : 'no bot tablet for them', off ? {} : { c: 1, w: 1 }));
+    }
     if (env.pages.includes('commands')) rows.push(row(link('commands', ['on'], { p: n }), 'More commands', `every command for ${n}`));
     return page(n, rows, { r: link('players', ['v'], { p: n }) });
   }
+  if (verb === 'k') {
+    const who = String(q.p || '');
+    if (!isSafeName(who) || who.toLowerCase() === env.player.toLowerCase()) throw new UserError('Pick someone else.');
+    const on = q.on === '1';
+    return t.run(env, 'players', 'tablet', on ? 'block' : 'unblock', { player: who });
+  }
+  if (verb === 'map') return playerMap(t, env);
   if (s.online && Date.now() - (s.rosterAt || 0) > 15000) await s.refreshRoster().catch(() => {});
   const list = t.online(env);
   const rows = list.map((n) => row(link('players', ['v'], { p: n }), n === env.player ? `Me (${n})` : n, ''));
+  if (env.staff && !t.menuBlock(env)) rows.unshift(row('room', 'Control room', 'every page on big boards around you', { m: 'o' }));
   return page('Players', rows, { status: list.length ? `${list.length} online` : 'Nobody is online.', r: 'players' });
+}
+
+function uptime(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+async function playerMap(t, env) {
+  const s = env.server;
+  if (!env.staff) throw new UserError('The map is for staff.');
+  if (!atLeast(s.botcore, 1, 7)) throw new UserError('The map needs BotCore.Server 1.7 or newer on this server.');
+  const text = String(await s.value('botcore where'));
+  if (!/^where /.test(text)) throw new UserError(`BotCore could not look: ${text.replace(/^error\s*/, '')}`);
+  const [head, ...rest] = text.split('\n');
+  const found = [];
+  for (const line of rest) {
+    const m = line.match(/^(\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?\d+) (.+)$/);
+    if (m) found.push({ name: m[6], x: Math.round(Number(m[2])), z: Math.round(Number(m[4])), hp: m[5] });
+  }
+  const me = found.find((p) => p.name.toLowerCase() === env.player.toLowerCase());
+  if (me) found.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+  const rows = [];
+  let used = 0;
+  for (const p of found.slice(0, 16)) {
+    const r = row('', p.name, `${p.x},${p.z},${p.hp}`);
+    used += Buffer.byteLength(JSON.stringify(r)) + 1;
+    if (used > 560) break;
+    rows.push(r);
+  }
+  const fps = (head.match(/fps=(\d+)/) || [])[1];
+  const mem = (head.match(/mem=(\d+)/) || [])[1];
+  const up = (head.match(/up=(\d+)/) || [])[1];
+  const facts = [`${found.length} ${found.length === 1 ? 'player' : 'players'}`];
+  if (fps) facts.push(`Server ${fps} fps`);
+  if (mem && mem !== '0') facts.push(`${mem} MB used`);
+  if (up) facts.push(`Up ${uptime(Number(up))}`);
+  return { ok: true, title: 'Map', status: facts.join(', '), rows };
 }
 
 async function freeze(t, env, name, on) {
@@ -370,13 +424,118 @@ async function freeze(t, env, name, on) {
   return { ok: true, title: on ? 'Frozen' : 'Unfrozen', rows: [], text: on ? `${name} cannot walk until you unfreeze them.` : `${name} can walk again.` };
 }
 
-async function spawn(t, env) {
+async function menuSpawn(t, env, q) {
+  const hash = Number(q.h);
+  if (!Number.isInteger(hash) || hash <= 0 || hash > 4294967295) throw new UserError('That prefab number is not valid.');
+  const no = denied(hash);
+  if (no) throw new UserError(`${no} is on the bot's do-not-spawn list: it keeps spawning other things into the save.`);
+  const known = items.byHash(hash);
+  const most = known && known.pickup ? 9999 : 5;
+  const n = Number(q.n);
+  if (!Number.isInteger(n) || n < 1 || n > most) throw new UserError(`Pick an amount from 1 to ${most}.`);
+  const values = { player: env.player, item: String(hash), amount: n, via: 'menu' };
+  if (q.m) values.material = String(q.m).slice(0, 40);
+  if (q.f === '1') values.forged = true;
+  if (q.l) values.label = String(q.l).slice(0, 40);
+  return t.run(env, 'spawn', 'spawn', null, values);
+}
+
+async function undoSpawn(t, env) {
+  const r = await t.bot.spawns.undo(env.server, t.actor(env));
+  t.note(env, 'unspawn', r.label, 'ok', `removed ${r.removed} of ${r.total}`);
+  return { ok: true, title: 'Undone', rows: [], text: `Removed ${r.removed} of ${r.total} from ${r.label}.${r.skipped ? ` ${r.skipped} had changed and were left alone.` : ''}` };
+}
+
+function menuRows(t, env, what) {
+  const why = t.menuBlock(env);
+  if (why) return lines(why, true);
+  const all = {
+    prefab: row('prefab', 'Spawn a prefab', 'big menu, any prefab', { m: 'o' }),
+    item: row('item', 'Spawn an item', 'big menu with pictures', { m: 'o' }),
+    move: row('move', 'Move things', 'near you or just spawned', { m: 'o' }),
+  };
+  return what.filter((w) => w !== 'move' || env.pages.includes('move')).map((w) => all[w]);
+}
+
+async function spawn(t, env, verb, q) {
+  if (verb === 'menu') return menuSpawn(t, env, q);
+  if (verb === 'undo') return undoSpawn(t, env);
+  const last = t.bot.spawns.last(env.server, t.actor(env));
   const rows = [
-    row(link('spawn', ['w', 'spawn', NONE], { player: env.player, amount: 1 }), 'Spawn an item', 'at you or a player'),
+    ...menuRows(t, env, ['item', 'prefab', 'move']),
+    row(link('spawn', ['undo']), 'Undo last spawn', last ? last.label : 'nothing in the last 10 minutes', { c: 1 }),
+    row(link('spawn', ['w', 'spawn', NONE], { player: env.player, amount: 1 }), 'Spawn by form', 'at you or a player'),
     row(link('spawn', ['w', 'mail', NONE], { player: env.player, amount: 1 }), 'Mail an item', 'to a mailbox, stacks come in pouches'),
   ];
   if (t.may(env, 'spawn', 'kit', 'give')) rows.push(row(link('spawn', ['w', 'kit', 'give'], { player: env.player }), 'Give a kit', 'a saved set of items'));
   return page('Spawn', rows, { r: 'spawn' });
+}
+
+function moveNumbers(q) {
+  const id = Number(q.id);
+  const hash = Number(q.h);
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(hash) || hash < 0) throw new UserError('Pick something to move first.');
+  return { id, hash };
+}
+
+async function move(t, env, verb, q) {
+  const s = env.server;
+  const actor = t.actor(env);
+  if (verb === 'near') {
+    if (!atLeast(s.botcore, 1, 7)) throw new UserError('Near me needs BotCore.Server 1.7 or newer on this server.');
+    const text = String(await s.value(`botcore near ${quoteName(env.player)} 8 30`));
+    if (/^error/.test(text)) throw new UserError(`BotCore could not look: ${text.replace(/^error\s*/, '')}`);
+    const rows = [];
+    for (const line of text.split('\n').slice(1)) {
+      const m = line.match(/^(\d+) (\d+) ([\d.]+) (.+)$/);
+      if (m) rows.push(row(`${m[1]}:${m[2]}`, m[4], `${m[3]} m`));
+    }
+    return page('Near me', rows, { r: 'move/near', status: rows.length ? '' : 'Nothing to move within 8 m.' });
+  }
+  if (verb === 'find') {
+    if (!atLeast(s.botcore, 1, 7)) throw new UserError('Find nearest needs BotCore.Server 1.7 or newer on this server.');
+    const hash = Number(q.h);
+    if (!Number.isInteger(hash) || hash <= 0) throw new UserError('Pick something in the list first.');
+    const text = String(await s.value(`botcore near ${quoteName(env.player)} 500 6 ${hash}`));
+    if (/^error/.test(text)) throw new UserError(`BotCore could not look: ${text.replace(/^error\s*/, '')}`);
+    const rows = [];
+    for (const line of text.split('\n').slice(1)) {
+      const m = line.match(/^(\d+) (\d+) ([\d.]+) (.+)$/);
+      if (m && Number(m[2]) === hash) rows.push(row(`${m[1]}:${m[2]}`, m[4], `${m[3]} m`));
+    }
+    return page('Nearest', rows, { r: link('move', ['find'], { h: hash }), status: rows.length ? `Nearest ${rows[0].t} first.` : 'None of those within 500 m.' });
+  }
+  if (verb === 'remove') {
+    const { id, hash } = moveNumbers(q);
+    const r = await t.bot.spawns.remove(s, id, hash);
+    t.note(env, 'remove', `${r.name || id} ${id}`, 'ok', `prefab ${hash} at ${r.pos.map((v) => v.toFixed(2)).join(',')}`);
+    return { ok: true, title: 'Removed', rows: [], text: `${r.name || 'It'} is removed.` };
+  }
+  if (verb === 'recent') {
+    const list = t.bot.spawns.recent(s, actor);
+    const rows = list.map((e) => row(`${e.id}:${e.hash}`, e.name || `Prefab ${e.hash}`, `${Math.max(1, Math.round((Date.now() - e.at) / 60000))} min ago`));
+    return page('Recently spawned', rows, { r: 'move/recent', status: rows.length ? '' : 'Nothing you spawned in the last 10 minutes.' });
+  }
+  if (verb === 'do') {
+    const { id, hash } = moveNumbers(q);
+    const dir = String(q.dir || '');
+    if (!DIRS.includes(dir)) throw new UserError('Unknown move.');
+    const step = Math.round(Number(q.step) * 1000) / 1000;
+    const deg = Math.round(Number(q.deg) * 10) / 10;
+    if (!(step >= 0.005 && step <= 10) || !(deg >= 0.5 && deg <= 180)) throw new UserError('Steps go from 0.005 to 10 m and turns from 0.5 to 180 degrees.');
+    const yaw = Number(q.yaw);
+    const r = await t.bot.spawns.move(s, actor, id, hash, dir, step, deg, Number.isFinite(yaw) ? yaw : 0);
+    t.note(env, 'move', `${r.name || id} ${id}`, 'ok', `${r.label} to ${r.pos.map((v) => v.toFixed(2)).join(',')} rot ${r.rot.map((v) => v.toFixed(0)).join(',')}`);
+    return { ok: true, title: 'Moved', rows: [], text: `${r.name || 'It'} ${r.label}.` };
+  }
+  if (verb === 'undo') {
+    const { id, hash } = moveNumbers(q);
+    const r = await t.bot.spawns.undoMove(s, actor, id, hash);
+    t.note(env, 'move undo', `${r.name || id} ${id}`, 'ok', `back to ${r.pos.map((v) => v.toFixed(2)).join(',')}`);
+    return { ok: true, title: 'Moved back', rows: [], text: `${r.name || 'It'} is back where it started.` };
+  }
+  const rows = [...menuRows(t, env, ['move']), ...lines('The move menu lists things near you and what you spawned in the last 10 minutes, then moves them by steps where you look.')];
+  return page('Move', rows, { r: 'move' });
 }
 
 async function cleanup(t, env, verb, q) {
@@ -500,7 +659,9 @@ async function commands(t, env, verb, q) {
   const known = new Set(GROUPS.flatMap((g) => g[1]));
   const extra = names.filter((n) => !known.has(n)).length;
   if (extra) rows.push(row(link('commands', ['g'], { i: 'more' }), 'More', `${extra} command${extra === 1 ? '' : 's'}`));
+  if (env.pages.includes('spawn') && !t.menuBlock(env)) rows.unshift(row('prefab', 'Spawn and move menu', 'prefabs, items and moving things', { m: 'o' }));
+  if (env.staff && env.pages.includes('players') && !t.menuBlock(env)) rows.unshift(row('room', 'Control room', 'every page on big boards around you', { m: 'o' }));
   return page('Commands', rows.length ? rows : lines('No commands for you here.'), { r: 'commands' });
 }
 
-module.exports = { shop, sell, me, plots, actions, players, spawn, cleanup, server, commands };
+module.exports = { shop, sell, me, plots, actions, players, spawn, move, cleanup, server, commands };

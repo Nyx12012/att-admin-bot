@@ -1,0 +1,67 @@
+const { SlashCommandBuilder } = require('discord.js');
+const { isSafeName, UserError } = require('../game/text');
+const targets = require('../core/targets');
+
+function nameOpt(s, description) {
+  return s.addStringOption((o) => o.setName('player').setDescription(description).setRequired(true).setAutocomplete(true).setMaxLength(32));
+}
+
+function atLeast(text, major, minor) {
+  const m = String(text || '').match(/^BotCore (\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor));
+}
+
+async function block(server, name, on) {
+  if (!server.botcore) await server.probeBotCore();
+  if (!atLeast(server.botcore, 1, 7)) throw new UserError(`Turning the tablet off for one player needs BotCore.Server 1.7 or newer on the game server${server.botcore ? `, this one runs ${server.botcore}` : ''}.`);
+  if (!isSafeName(name) || /[,=#!]/.test(name)) throw new UserError('That name cannot be used.');
+  const text = String(await server.value(`botcore tablet ${on ? 'block' : 'unblock'} "${name}"`));
+  if (/^error/.test(text)) throw new UserError(`BotCore refused: ${text.replace(/^error\s*/, '')}`);
+  return text;
+}
+
+async function blockedList(server) {
+  if (!server.botcore) await server.probeBotCore();
+  if (!atLeast(server.botcore, 1, 7)) return null;
+  const text = String(await server.value('botcore tablet blocked'));
+  const m = text.match(/^blocked (.*)$/);
+  if (!m || m[1].trim() === '-') return [];
+  return m[1].split(',').map((x) => x.trim()).filter(Boolean);
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('tablet')
+    .setDescription('The in-game bot tablet')
+    .addSubcommand((s) => nameOpt(s.setName('block').setDescription('Turn the tablet off for one player, online or not'), 'In-game name'))
+    .addSubcommand((s) => nameOpt(s.setName('unblock').setDescription('Turn the tablet back on for a player'), 'In-game name'))
+    .addSubcommand((s) => s.setName('blocked').setDescription('Who the tablet is off for')),
+  access: 'admin',
+  block,
+  blockedList,
+
+  async autocomplete(ctx, focused) {
+    if (!ctx.server) return [];
+    if (ctx.sub === 'unblock') {
+      const q = String(focused.value).toLowerCase();
+      return ((await blockedList(ctx.server).catch(() => null)) || []).filter((n) => n.includes(q)).slice(0, 25);
+    }
+    return targets.choices(ctx.bot, ctx.server, focused.value);
+  },
+
+  async run(ctx) {
+    const s = ctx.needOnline();
+    if (ctx.sub === 'blocked') {
+      const list = await blockedList(s);
+      if (list == null) throw new UserError(`This needs BotCore.Server 1.7 or newer on the game server${s.botcore ? `, this one runs ${s.botcore}` : ''}.`);
+      return ctx.info('Tablet off for', list.length ? list.map((n) => `- ${n}`).join('\n') : 'Nobody. Everyone gets the pages `tablet.txt` gives their roles.');
+    }
+    const name = ctx.name();
+    const on = ctx.sub === 'block';
+    const text = await block(s, name, on);
+    ctx.note(`${on ? 'block' : 'unblock'} ${name}: ${text}`);
+    if (/^already/.test(text)) return ctx.info('Already off', `The tablet was already off for **${name}**.`);
+    if (/^not blocked/.test(text)) return ctx.info('Not blocked', `The tablet was not off for **${name}**.`);
+    return ctx.ok(on ? 'Tablet off' : 'Tablet back on', on ? `**${name}** loses the bot bubble within a few seconds and every tablet request from them is refused.` : `**${name}** gets the bot bubble back within a few seconds.`);
+  },
+};

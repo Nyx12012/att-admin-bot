@@ -13,8 +13,7 @@ namespace BotCore.Client
         {
             get
             {
-                Menu m = Net.Current;
-                if (m == null || !m.Bot) return false;
+                if (Net.Current == null) return false;
                 try { return !Player.Current.PlayerController.IsDowned; }
                 catch (Exception) { return true; }
             }
@@ -25,7 +24,7 @@ namespace BotCore.Client
             get
             {
                 Menu m = Net.Current;
-                return m == null || m.Pages.Count == 0;
+                return m == null || !m.Bot || m.Pages.Count == 0;
             }
         }
 

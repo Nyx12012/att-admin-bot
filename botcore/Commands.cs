@@ -136,6 +136,76 @@ namespace BotCore
             return "stack " + Math.Max(1, item.DockedStackSize).ToString(CultureInfo.InvariantCulture);
         }
 
+        [Command("where", "Every spawned player for the bot's map: id, x, y, z, health percent, name. The first line has fps, memory in MB and uptime in seconds")]
+        public static string Where()
+        {
+            List<string> lines = new List<string>();
+            foreach (object entry in Player.AllPlayers)
+            {
+                Player p = entry as Player;
+                if (p == null) continue;
+                try
+                {
+                    PlayerController pc = p.PlayerController;
+                    if (pc == null || p.UserInfo == null) continue;
+                    Vector3 v = pc.transform.position;
+                    HealthObject h = pc.Health;
+                    int hp = h != null && h.MaxHealth > 0f ? Mathf.RoundToInt(100f * h.Health / h.MaxHealth) : -1;
+                    lines.Add(p.UserInfo.Identifier.ToString(CultureInfo.InvariantCulture) + " " + v.x.ToString("0.0", CultureInfo.InvariantCulture) + " "
+                        + v.y.ToString("0.0", CultureInfo.InvariantCulture) + " " + v.z.ToString("0.0", CultureInfo.InvariantCulture) + " "
+                        + hp.ToString(CultureInfo.InvariantCulture) + " " + Name(p));
+                }
+                catch (Exception) { }
+            }
+            float dt = Time.smoothDeltaTime;
+            long mb = 0;
+            try { mb = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024); }
+            catch (Exception) { }
+            lines.Insert(0, "where " + (lines.Count).ToString(CultureInfo.InvariantCulture) + " fps=" + (dt > 0f ? (1f / dt).ToString("0", CultureInfo.InvariantCulture) : "0")
+                + " mem=" + mb.ToString(CultureInfo.InvariantCulture) + " up=" + ((long)Time.realtimeSinceStartup).ToString(CultureInfo.InvariantCulture));
+            return string.Join("\n", lines.ToArray());
+        }
+
+        [Command("near", "Things near a player that can be moved, nearest first: id, prefab, metres, name. A prefab hash keeps only that kind")]
+        public static string Near(Player player, float radius = 8f, int max = 30, int hash = 0)
+        {
+            if (player == null) return "error no player";
+            PlayerController pc = player.PlayerController;
+            if (pc == null) return "error not spawned";
+            float r = Mathf.Clamp(radius, 1f, hash > 0 ? 500f : 30f);
+            int most = Mathf.Clamp(max, 1, 60);
+            Vector3 at = pc.transform.position;
+            List<KeyValuePair<float, NetworkEntity>> found = new List<KeyValuePair<float, NetworkEntity>>();
+            foreach (NetworkEntity e in Sweep.AllEntities())
+            {
+                try
+                {
+                    if (e == null || e.Parent != null || e.IsBeingDestroyed || e.Prefab == null) continue;
+                    if (hash > 0 && e.Prefab.Hash != hash) continue;
+                    float d = (e.transform.position - at).sqrMagnitude;
+                    if (d > r * r) continue;
+                    string pn = e.Prefab.name ?? "";
+                    if (pn.IndexOf("Population", StringComparison.OrdinalIgnoreCase) >= 0 || pn.IndexOf("Spawner", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    Pickup p = e.CommonPickup;
+                    if (p != null && (p.IsDocked || p.IsInteractedWith)) continue;
+                    if (e.GetComponentInChildren<PlayerController>(true) != null) continue;
+                    if (e.GetComponentInChildren<ActionItem>(true) != null) continue;
+                    found.Add(new KeyValuePair<float, NetworkEntity>(d, e));
+                }
+                catch (Exception) { }
+            }
+            found.Sort(delegate(KeyValuePair<float, NetworkEntity> a, KeyValuePair<float, NetworkEntity> b) { return a.Key.CompareTo(b.Key); });
+            List<string> lines = new List<string>();
+            lines.Add("near " + Math.Min(found.Count, most).ToString(CultureInfo.InvariantCulture) + " of " + found.Count.ToString(CultureInfo.InvariantCulture));
+            for (int i = 0; i < found.Count && i < most; i++)
+            {
+                NetworkEntity e = found[i].Value;
+                lines.Add(e.Identifier.ToString(CultureInfo.InvariantCulture) + " " + e.Prefab.Hash.ToString(CultureInfo.InvariantCulture) + " "
+                    + Mathf.Sqrt(found[i].Key).ToString("0.0", CultureInfo.InvariantCulture) + " " + Sweep.CleanName(e.Prefab.name).Replace("(Clone)", "").Trim());
+            }
+            return string.Join("\n", lines.ToArray());
+        }
+
         [Command("carried", "Count carried items of one prefab, split by material")]
         public static string Carried(Player player, int hash, string where = "all")
         {
@@ -391,7 +461,7 @@ namespace BotCore
                 return hits;
             }
 
-            static string CleanName(string n)
+            internal static string CleanName(string n)
             {
                 if (string.IsNullOrEmpty(n)) return "?";
                 int dash = n.IndexOf(" - ", StringComparison.Ordinal);
@@ -429,7 +499,7 @@ namespace BotCore
                 }
             }
 
-            static IEnumerable<NetworkEntity> AllEntities()
+            internal static IEnumerable<NetworkEntity> AllEntities()
             {
                 NetworkScene scene = NetworkSceneManager.Current as NetworkScene;
                 if (scene != null)

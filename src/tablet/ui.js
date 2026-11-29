@@ -19,7 +19,7 @@ function parse(go) {
   });
   const q = Object.create(null);
   if (qi >= 0) {
-    for (const [k, v] of new URLSearchParams(s.slice(qi + 1))) if (!(k in q)) q[k] = v.slice(0, 80);
+    for (const [k, v] of new URLSearchParams(s.slice(qi + 1))) if (!(k in q)) q[k] = v.slice(0, 160);
   }
   return { area: String(parts[0] || 'home').toLowerCase(), path: parts.slice(1), q };
 }

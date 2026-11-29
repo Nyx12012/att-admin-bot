@@ -106,7 +106,7 @@ resetting them, removing one item from the ground, and posts as the bot.
 - Members with the Administrator permission can use the admin commands.
 - `/boot`, `/shutdown` and `/restart` are for admins. Grant `/boot` to a role if your members should
   be able to start the server.
-- Owner only by default: `/bot`, `/cmd`, `/cc`, `/string`, `/spawn`, `/kit give`, `/mail`, `/atm add|take|set`,
+- Owner only by default: `/bot`, `/cmd`, `/cc`, `/string`, `/spawn`, `/unspawn`, `/kit give`, `/mail`, `/atm add|take|set`,
   `/alchemy create|hold|edit|delete|toggle|test`, `/report action|clear`, `/chunks wipe`,
   `/settings set`, `/world`, `/permissions`. These can run anything on your server, so grant them
   with care.
@@ -128,7 +128,8 @@ bag and the pouches clipped to it, reads what wood or metal they are made of, te
 `/chunk show`, and records how the server was started so `/boot` can start it again.
 On Windows it also starts the bot together with the game server: drop the bot into `UserData`
 under any folder name, fill in `.env`, and the first server start installs what it needs (Node.js
-too, when the PC has none) and starts it. BotCore.Client is the players' half: the bot tablet. See
+too, when the PC has none) and starts it. BotCore.Client is the players' half: the bot tablet, and
+for staff a big menu in front of them to spawn any prefab or item (with pictures) and to move things. See
 [botcore/README.md](botcore/README.md). Without BotCore everything else works.
 
 ## Commands
@@ -145,7 +146,8 @@ too, when the PC has none) and starts it. BotCore.Client is the players' half: t
 | `/player` | Info, inventory and stats of an online player |
 | `/tp`, `/location`, `/home` | Teleports, saved spots, respawn points |
 | `/kill`, `/heal`, `/godmode`, `/stat`, `/buff` | Health and stats |
-| `/spawn`, `/kit`, `/mail`, `/atm`, `/string` | Items and coins |
+| `/spawn`, `/unspawn`, `/kit`, `/mail`, `/atm`, `/string` | Items and coins. `/unspawn` takes back your last spawn from the last 10 minutes |
+| `/tablet` | Turn the in-game tablet off or back on for one player, list who it is off for |
 | `/shop`, `/sell`, `/balance`, `/withdraw` | The shop, selling to the bot, job role prices, coins |
 | `/alchemy` | Your own item recipes and carried item buffs |
 | `/time`, `/settings`, `/save`, `/festival`, `/world` | The world and the server |
