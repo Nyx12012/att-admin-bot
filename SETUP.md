@@ -108,7 +108,9 @@ everyone, so open the others to your staff role in Discord.
 The plot tree is on from the start at chunk 17-34. Anyone with a plot who walks into that chunk is
 sent to their plot. Use `/plot tree action:set chunk:21-35` to move it, or `action:off` to turn it off.
 
-To open a shop, install BotCore (below), then `/shop add` and `/sell add` for each item.
+To open a shop, install BotCore (below), then `/shop add` and `/sell add` for each item. To keep an
+item for one job, give it a `role` (Discord) or `gamerole` (Server launcher), or use `/shop only`
+and `/sell only` later.
 
 `/help` lists everything.
 

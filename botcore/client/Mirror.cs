@@ -345,7 +345,13 @@ namespace BotCore.Client
 
         internal static string Drive(string arg)
         {
+            if (arg == "kept on" || arg == "kept off")
+            {
+                BotTablet.KeptOnly = arg == "kept on";
+                foreach (Shown s in All.Values) Drop(s);
+            }
             StringBuilder b = new StringBuilder();
+            b.Append("kept=").Append(MenuText.Kept != null ? 1 : 0).Append(" keptonly=").Append(BotTablet.KeptOnly ? 1 : 0).Append(" local=").Append(BotTablet.Local != null ? 1 : 0).Append(" ");
             b.Append("measured=").Append(_measured ? 1 : 0).Append(" can=").Append(Net.CanMirror ? 1 : 0).Append(" showing=").Append(_showing ? 1 : 0)
                 .Append(" sent=").Append(Tok(_sent)).Append(" tablets=").Append(Tablets.Count).Append(" shown=").Append(All.Count);
             foreach (Shown s in All.Values)

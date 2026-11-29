@@ -8,6 +8,15 @@ function goods(s, description = 'What to sell') {
   return addName(s, 'goods', description, { auto: true, max: 60 });
 }
 
+function limits(s) {
+  s.addRoleOption((o) => o.setName('role').setDescription('Only players with this Discord role can sell it').setRequired(false));
+  return addName(s, 'gamerole', 'Or only players with this game role, like hunter', { required: false, max: 40 });
+}
+
+function onlyOf(x) {
+  return Array.isArray(x.only) ? x.only.map((r) => r && r.name).filter(Boolean).join(' or ') : '';
+}
+
 function find(doc, text) {
   const key = String(text).toLowerCase();
   const hit = own(doc.items, key);
@@ -16,7 +25,8 @@ function find(doc, text) {
 }
 
 function priced(x) {
-  return `**${x.name}**: ${x.price} coins each${x.daily ? `, up to ${x.daily} a day` : ''}`;
+  const only = onlyOf(x);
+  return `**${x.name}**: ${x.price} coins each${x.daily ? `, up to ${x.daily} a day` : ''}${only ? `, ${only} only` : ''}`;
 }
 
 module.exports = {
@@ -25,8 +35,9 @@ module.exports = {
     .setDescription('Sell items you carry to the bot for ATM coins (needs BotCore)')
     .addSubcommand((s) => s.setName('list').setDescription('What the bot buys and for how much'))
     .addSubcommand((s) => addInt(goods(s.setName('item').setDescription('Sell what you hold or carry, you confirm first')), 'amount', 'Most to sell (default all you carry)', { required: false, min: 1 }))
-    .addSubcommand((s) => addMaterial(addInt(addInt(addItem(s.setName('add').setDescription('Set what the bot pays for an item, or for one wood or metal of it')), 'price', 'Coins paid per item', { min: 1, max: 10000000 }), 'daily', 'Most one player can sell a day', { required: false, min: 1, max: 10000 })))
+    .addSubcommand((s) => limits(addMaterial(addInt(addInt(addItem(s.setName('add').setDescription('Set what the bot pays for an item, or for one wood or metal of it')), 'price', 'Coins paid per item', { min: 1, max: 10000000 }), 'daily', 'Most one player can sell a day', { required: false, min: 1, max: 10000 }))))
     .addSubcommand((s) => goods(s.setName('remove').setDescription('Stop buying an item'), 'Item to stop buying'))
+    .addSubcommand((s) => addBool(limits(goods(s.setName('only').setDescription('Buy an item only from a job role, or from everyone again'), 'Item on the sell list')), 'remove', 'Take this role off, or with no role open it to everyone', { required: false }))
     .addSubcommand((s) => addBool(s.setName('pause').setDescription('Pause or resume all buying'), 'on', 'True pauses, false resumes')),
   access: { list: 'everyone', item: 'everyone', '*': 'admin' },
   public: ['list'],
@@ -37,7 +48,7 @@ module.exports = {
     const all = ctx.bot.economy.buyback(ctx.server).items;
     const rows = Object.entries(all)
       .filter(([, x]) => x.name.toLowerCase().includes(q))
-      .map(([key, x]) => ({ name: `${x.name}: ${x.price} coins`, value: key }));
+      .map(([key, x]) => ({ name: `${x.name}: ${x.price} coins${onlyOf(x) ? ` (${onlyOf(x)} only)` : ''}`.slice(0, 100), value: key }));
     if (ctx.sub !== 'item') return rows;
     const kinds = new Map(Object.values(all).filter((x) => x.material && !own(all, String(x.hash))).map((x) => [x.hash, x.base]));
     const groups = [...kinds].filter(([, base]) => base.toLowerCase().includes(q)).map(([hash, base]) => ({ name: `${base}: any kind, priced by what you carry`, value: `all:${hash}` }));
@@ -61,10 +72,24 @@ module.exports = {
       const material = materials.fromOption(ctx.opt('material'));
       eco.assertNoLoop(s, item.hash, { sell: price, material: material && material.value });
       const key = material ? `${item.hash}:${material.value}` : String(item.hash);
+      const limit = eco.limitsOf(ctx);
+      const was = own(doc.items, key);
       doc.items[key] = { hash: item.hash, name: materials.named(item.name, material), base: item.name, material: material ? material.value : null, price, daily: ctx.opt('daily') || null };
+      if (limit.length) doc.items[key].only = limit;
+      else if (was && eco.onlyOf(was).length) doc.items[key].only = eco.onlyOf(was);
       eco.saveBuyback(s);
       ctx.note(`${doc.items[key].name} ${price}`);
       return ctx.ok('Price set', priced(doc.items[key]));
+    }
+    if (ctx.sub === 'only') {
+      const x = find(doc, ctx.opt('goods'));
+      if (!x) throw new UserError(`The bot does not buy "${ctx.opt('goods')}".`);
+      const list = eco.editOnly(ctx, x);
+      eco.saveBuyback(s);
+      ctx.note(`${x.name}: ${list.length ? eco.onlyText(x) : 'everyone'}`);
+      if (!list.length) return ctx.ok('Open to everyone', `Every player can sell ${x.name} to the bot again.`);
+      const linked = list.some((r) => r.k.startsWith('d:')) ? '\nDiscord roles count for players who linked their account with /link.' : '';
+      return ctx.ok('Job role item', `${x.name}: ${eco.onlyText(x)}.\nOther players do not see it on the tablet's Sell page, and the bot will not buy it from them.${linked}`);
     }
     if (ctx.sub === 'remove') {
       const x = find(doc, ctx.opt('goods'));

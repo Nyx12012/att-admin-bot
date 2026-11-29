@@ -2,7 +2,7 @@ const items = require('../core/items');
 const { UserError } = require('../game/text');
 const { link, row, lines, page } = require('./ui');
 
-const T = { SUB: 1, GROUP: 2, STR: 3, INT: 4, BOOL: 5, NUM: 10 };
+const T = { SUB: 1, GROUP: 2, STR: 3, INT: 4, BOOL: 5, ROLE: 8, NUM: 10 };
 const DISCORD = new Set([6, 7, 8, 9, 11]);
 const HIDDEN = new Set(['help', 'setup', 'permissions', 'controlpanel', 'despawnmenu', 'purge', 'say', 'embed', 'poll', 'cmd', 'string', 'l', 'link', 'boot', 'items', 'shop.menu', 'shop.buy', 'sell.item', 'report.ping']);
 const REASONS = ['Breaking the rules', 'Griefing', 'Cheating', 'Spamming'];
@@ -11,6 +11,7 @@ const NONE = '-';
 const CATEGORIES = ['Ore', 'Wood', 'Food', 'Tools', 'Weapons', 'Armor', 'Potions', 'Misc'];
 
 function kindOf(name, sub, o) {
+  if (o.type === T.ROLE && o.name === 'role') return 'drole';
   if (DISCORD.has(o.type)) return 'discord';
   if (o.choices && o.choices.length) return 'choice';
   if (o.type === T.BOOL) return 'bool';
@@ -101,14 +102,17 @@ class Forms {
     return out;
   }
 
-  typed(leaf, q) {
+  typed(leaf, q, env = null) {
     const out = {};
     for (const o of leaf.options) {
       if (o.kind === 'text' && q[o.name] != null && String(q[o.name]).length > Math.min(150, o.max_length || 150)) throw new UserError(`${o.name} is too long.`);
       const v = q[o.name];
       if (v == null || v === '') continue;
       if (o.kind === 'bool') out[o.name] = v === 'true';
-      else if (o.type === T.INT || o.type === T.NUM) {
+      else if (o.kind === 'drole') {
+        if (!/^\d{5,25}$/.test(String(v)) || !this.t.discordRole(env, v)) throw new UserError(`That Discord role for ${o.name} is gone. Pick it again.`);
+        out[o.name] = String(v);
+      } else if (o.type === T.INT || o.type === T.NUM) {
         const n = o.type === T.INT ? Number.parseInt(v, 10) : Number(v);
         if (!Number.isFinite(n)) throw new UserError(`${o.name} must be a number.`);
         if ((o.min_value != null && n < o.min_value) || (o.max_value != null && n > o.max_value)) throw new UserError(`${o.name} is out of range.`);
@@ -122,9 +126,13 @@ class Forms {
     return out;
   }
 
-  show(o, v) {
+  show(o, v, env = null) {
     if (v == null || v === '') return null;
     if (o.kind === 'bool') return v === 'true' ? 'yes' : 'no';
+    if (o.kind === 'drole') {
+      const r = env ? this.t.discordRole(env, v) : null;
+      return r ? `@${r.name}` : 'a Discord role';
+    }
     if (o.kind === 'item') {
       const it = items.byHash(v);
       return it ? it.name : v;
@@ -144,10 +152,10 @@ class Forms {
     const missing = opts.filter((o) => o.required && vals[o.name] == null);
     const rows = [];
     if (missing.length) rows.push({ k: '', t: 'Run', d: `${missing.some((o) => o.kind === 'text') ? 'fill in' : 'pick'} ${missing.map((o) => o.name).join(' and ')} first`, m: 'x' });
-    else rows.push(row(link(area, ['x', leaf.name, sub], vals), 'Run', opts.filter((o) => vals[o.name] != null).map((o) => this.show(o, vals[o.name])).join(', '), { c: 1 }));
+    else rows.push(row(link(area, ['x', leaf.name, sub], vals), 'Run', opts.filter((o) => vals[o.name] != null).map((o) => this.show(o, vals[o.name], env)).join(', '), { c: 1 }));
     const sorted = opts.filter((o) => o.required).concat(opts.filter((o) => !o.required));
     for (const o of sorted) {
-      const shown = this.show(o, vals[o.name]);
+      const shown = this.show(o, vals[o.name], env);
       if (o.kind === 'text') rows.push(this.typeRow(area, leaf, o, vals, shown));
       else rows.push(row(link(area, ['p', leaf.name, sub, o.name], vals), `${o.name}: ${shown || (o.required ? 'pick' : 'not set')}`, o.description));
     }
@@ -192,6 +200,11 @@ class Forms {
     } else if (o.kind === 'category') {
       const used = Object.values(this.t.bot.economy.shop(env.server).items).map((x) => x.category).filter(Boolean);
       rows = [...new Set(used.concat(CATEGORIES))].map((c) => pick(c, c));
+    } else if (o.kind === 'drole') {
+      const list = this.t.discordRoles(env);
+      rows = (list || []).map((r) => pick(r.id, `@${r.name}`));
+      if (!list) status = 'The bot cannot see the Discord server right now.';
+      else if (!rows.length) status = 'This Discord server has no roles to pick yet.';
     } else if (o.kind === 'gamerole') {
       rows = (await this.t.gameRoles(env)).map((r) => pick(r, r));
       if (!rows.length) status = 'No game roles found. Give a player a role in the Server launcher first.';

@@ -12,6 +12,11 @@ function product(s, description = 'Shop item') {
   return addName(s, 'product', description, { auto: true, max: 60 });
 }
 
+function limits(s, verb) {
+  s.addRoleOption((o) => o.setName('role').setDescription(`Only players with this Discord role see and ${verb} it`).setRequired(false));
+  return addName(s, 'gamerole', `Or only players with this game role, like hunter`, { required: false, max: 40 });
+}
+
 function find(doc, text) {
   const key = String(text).toLowerCase();
   const hit = own(doc.items, key);
@@ -19,17 +24,23 @@ function find(doc, text) {
   return Object.values(doc.items).find((x) => x.name.toLowerCase() === key) || null;
 }
 
-function grouped(doc) {
+function grouped(doc, keep = () => true) {
   const out = new Map();
   for (const x of Object.values(doc.items)) {
+    if (!keep(x)) continue;
     if (!out.has(x.category)) out.set(x.category, []);
     out.get(x.category).push(x);
   }
   return out;
 }
 
+function onlyOf(x) {
+  return Array.isArray(x.only) ? x.only.map((r) => r && r.name).filter(Boolean).join(' or ') : '';
+}
+
 function priced(x) {
-  return `**${x.name}**: ${x.price} coins${x.role ? ' (Discord role)' : ''}${x.daily ? `, ${x.daily} a day` : ''}`;
+  const only = onlyOf(x);
+  return `**${x.name}**: ${x.price} coins${x.role ? ' (Discord role)' : ''}${x.daily ? `, ${x.daily} a day` : ''}${only ? `, ${only} only` : ''}`;
 }
 
 function done(ctx, r) {
@@ -66,10 +77,11 @@ module.exports = {
     .addSubcommand((s) => s.setName('list').setDescription('Everything for sale'))
     .addSubcommand((s) => s.setName('menu').setDescription('Pick something to buy from a menu'))
     .addSubcommand((s) => addInt(product(s.setName('buy').setDescription('Buy an item, it arrives in your mailbox')), 'amount', 'How many (default 1)', { required: false, min: 1, max: 25 }))
-    .addSubcommand((s) => addBool(addMaterial(addInt(addInt(addName(addItem(s.setName('add').setDescription('Add or change an item for sale')), 'category', 'Category, like Weapons', { max: 40 }), 'price', 'Price in coins', { min: 1, max: 10000000 }), 'daily', 'Most one player can buy a day', { required: false, min: 1, max: 10000 })), 'forged', 'Sell it finished, ready to use', { required: false }))
+    .addSubcommand((s) => limits(addBool(addMaterial(addInt(addInt(addName(addItem(s.setName('add').setDescription('Add or change an item for sale')), 'category', 'Category, like Weapons', { max: 40 }), 'price', 'Price in coins', { min: 1, max: 10000000 }), 'daily', 'Most one player can buy a day', { required: false, min: 1, max: 10000 })), 'forged', 'Sell it finished, ready to use', { required: false }), 'buy'))
     .addSubcommand((s) => addInt(addName(addName(s.setName('addrole').setDescription('Sell a Discord role'), 'category', 'Category, like Perks', { max: 40 }), 'name', 'Name shown in the shop', { max: 60 }), 'price', 'Price in coins', { min: 1, max: 10000000 })
       .addRoleOption((o) => o.setName('role').setDescription('The role to grant').setRequired(true)))
     .addSubcommand((s) => product(s.setName('remove').setDescription('Take an item off sale')))
+    .addSubcommand((s) => addBool(limits(product(s.setName('only').setDescription('Sell an item only to a job role, or open it to everyone again')), 'buy'), 'remove', 'Take this role off, or with no role open it to everyone', { required: false }))
     .addSubcommand((s) => addInt(s.setName('atmdistance').setDescription('Block buying, selling and withdrawing near an ATM (default 15, 0 turns it off)'), 'meters', 'Meters around an ATM', { min: 0, max: 200 }))
     .addSubcommand((s) => s.setName('pending').setDescription('Purchases and sales that did not finish'))
     .addSubcommand((s) => addInt(s.setName('settle').setDescription('Clear a row of /shop pending once you fixed it by hand'), 'row', 'Row number', { min: 1 }))
@@ -86,7 +98,7 @@ module.exports = {
     const q = String(focused.value).toLowerCase();
     return Object.values(ctx.bot.economy.shop(ctx.server).items)
       .filter((x) => x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q))
-      .map((x) => ({ name: `${x.name}: ${x.price} coins (${x.category})`, value: x.key }));
+      .map((x) => ({ name: `${x.name}: ${x.price} coins (${x.category}${onlyOf(x) ? `, ${onlyOf(x)} only` : ''})`.slice(0, 100), value: x.key }));
   },
 
   async run(ctx) {
@@ -106,7 +118,11 @@ module.exports = {
       eco.assertNoLoop(s, item.hash, { buy: price, material: material && material.value });
       const key = material ? safeKey(`${item.hash}-${material.value}`) : safeKey(item.name.replace(/\s+/g, '-'));
       const name = materials.named(item.name, material);
+      const limit = eco.limitsOf(ctx);
+      const was = own(doc.items, key);
       doc.items[key] = { key, hash: item.hash, name, category: String(ctx.opt('category')).trim(), price, daily: ctx.opt('daily') || null, material: material ? material.value : null, forged: Boolean(ctx.opt('forged')) };
+      if (limit.length) doc.items[key].only = limit;
+      else if (was && eco.onlyOf(was).length) doc.items[key].only = eco.onlyOf(was);
       eco.saveShop(s);
       ctx.note(`${name} ${price}`);
       return ctx.ok('Item added', priced(doc.items[key]));
@@ -119,6 +135,16 @@ module.exports = {
       eco.saveShop(s);
       ctx.note(`${name} ${ctx.opt('price')}`);
       return ctx.ok('Role added', `${priced(doc.items[key])}\nThe bot needs Manage Roles, and its own role must sit above <@&${role.id}>.`);
+    }
+    if (ctx.sub === 'only') {
+      const x = find(doc, ctx.opt('product'));
+      if (!x) throw new UserError(`"${ctx.opt('product')}" is not for sale.`);
+      const list = eco.editOnly(ctx, x);
+      eco.saveShop(s);
+      ctx.note(`${x.name}: ${list.length ? eco.onlyText(x) : 'everyone'}`);
+      if (!list.length) return ctx.ok('Open to everyone', `Every player can see and buy ${x.name} again.`);
+      const linked = list.some((r) => r.k.startsWith('d:')) ? '\nDiscord roles count for players who linked their account with /link.' : '';
+      return ctx.ok('Job role item', `${x.name}: ${eco.onlyText(x)}.\nOther players do not see it on the tablet or in /shop menu, and cannot buy it.${linked}`);
     }
     if (ctx.sub === 'remove') {
       const x = find(doc, ctx.opt('product'));
@@ -184,8 +210,9 @@ module.exports = {
       const r = await eco.buy(ctx, x, ctx.opt('amount') || 1);
       return done(ctx, { ...r, name: x.name, role: x.role });
     }
-    const groups = grouped(doc);
-    if (groups.size === 0) return ctx.info('Shop', 'Nothing for sale yet.');
+    const held = await eco.rolesOf(ctx, ctx.self(), { game: eco.wantsGame(Object.values(doc.items), s) });
+    const groups = grouped(doc, (x) => eco.allowed(x, held));
+    if (groups.size === 0) return ctx.info('Shop', Object.keys(doc.items).length ? 'Nothing here for your roles yet.' : 'Nothing for sale yet.');
     let msg = await ctx.reply({
       embeds: [embed('info', 'Shop', 'Pick a category.')],
       components: menu('shop-cat', 'Category', [...groups.keys()].map((c) => ({ label: c.slice(0, 100), value: c.slice(0, 100) }))),

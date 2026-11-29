@@ -45,8 +45,10 @@ wheel. It opens the tablet on the bot's menu. The bot builds every page, so a ne
 buttons without a new client.
 
 - **Shop**: what the bot sells, your price and your ATM coins. Pick an item, then Buy 1, 5 or 10.
-  It arrives in your mailbox, stacks in pouches.
-- **Sell**: what the bot buys. Pick one to see the offer for what you carry, then Sell.
+  It arrives in your mailbox, stacks in pouches. Items the server keeps for one job show only to
+  players with that role.
+- **Sell**: what the bot buys. Pick one to see the offer for what you carry, then Sell. Job items
+  show only to that job here too.
 - **Me**: your coins, Withdraw, a code to link Discord, your stats, where you are.
 - **Plots**: your plots for players; list, create, edit and delete for staff.
 - **Actions**: buttons the server owner made for your role.
@@ -89,7 +91,9 @@ buttons without a new client.
 - **Others see your tablet**: players near you see the page you have open on your bot tablet, drawn
   on your tablet. Each of them sees only the rows their own role opens: a player looking at a staff
   tablet sees the shop, sell and other player rows, staff see everything. Me (your link code and
-  balance) is never shown. The big menu and the room boards stay yours alone.
+  balance) is never shown. The big menu and the room boards stay yours alone. You see others'
+  tablets once you have taken your own tablet out one time, and still after you put it away. A page
+  shows from 8 m and goes away past 10 m, so it does not flicker at the edge.
 - **Settings** (on the bot menu, and bottom right of the big menu), three tabs. Moving: grab handles
   on or off, compass or look buttons, handle axes, snapping, where the menu opens, button buzz, and
   whether a closed fist presses buttons. Look: theme (Night, Slate, Forest, Ember, Ocean, Plum),

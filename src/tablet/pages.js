@@ -52,11 +52,13 @@ function manage(t, env, name, label) {
 async function shop(t, env, verb, q) {
   const eco = t.bot.economy;
   const doc = eco.shop(env.server);
-  const rate = await eco.rateOf(rateCtx(env), env.player);
+  const held = await eco.rolesOf(rateCtx(env), env.player);
+  const rate = await eco.rateOf(rateCtx(env), env.player, held);
   const off = rate.buyBy && rate.buy !== 100 ? `${rate.buyBy} price, ${rate.buy}%` : '';
   if (verb === 'i' || verb === 'b') {
     const x = own(doc.items, String(q.k || '').toLowerCase());
     if (!x || x.role) throw new UserError('That is not for sale any more.');
+    if (!eco.allowed(x, held)) throw new UserError(eco.refusal(x, held, 'buy', x.name));
     const unit = eco.buyUnit(x, rate);
     const p = eco.priceFor(rate, x.hash);
     const deal = p.buyBy && p.buy !== 100 ? `${p.buyBy} price, ${p.buy}%` : '';
@@ -67,12 +69,16 @@ async function shop(t, env, verb, q) {
     const rows = BUY.map((n) => row(link('shop', ['b'], { k: x.key, a: n }), `Buy ${n}`, `${n * unit} coins, sent to your mailbox`, { c: 1 }));
     if (x.daily) rows.push(...lines(`At most ${x.daily} a day.`));
     if (deal) rows.push(...lines(deal));
-    return page(x.name, rows, { status: `${unit} coins each. Tap twice to buy.`, r: link('shop', ['i'], { k: x.key }) });
+    const job = eco.onlyText(x) ? `, for ${eco.onlyNames(x)}` : '';
+    return page(x.name, rows, { status: `${unit} coins each${job}. Tap twice to buy.`, r: link('shop', ['i'], { k: x.key }) });
   }
-  const all = Object.values(doc.items).filter((x) => !x.role).sort((a, b) => byName(a.category || '', b.category || '') || byName(a.name, b.name));
-  const rows = manage(t, env, 'shop', 'Edit the shop').concat(all.map((x) => row(link('shop', ['i'], { k: x.key }), x.name, `${eco.buyUnit(x, rate)} coins${x.daily ? `, ${x.daily} a day` : ''}`)));
+  const goods = Object.values(doc.items).filter((x) => !x.role);
+  const all = goods.filter((x) => eco.allowed(x, held)).sort((a, b) => byName(a.category || '', b.category || '') || byName(a.name, b.name));
+  const rows = manage(t, env, 'shop', 'Edit the shop').concat(all.map((x) => row(link('shop', ['i'], { k: x.key }), x.name, `${eco.buyUnit(x, rate)} coins${x.daily ? `, ${x.daily} a day` : ''}${eco.onlyText(x) ? `, ${eco.onlyNames(x)}` : ''}`)));
   const have = all.length ? await coins(t, env) : null;
-  const status = !all.length ? 'Nothing for sale yet.' : have != null ? `You have ${have} coins${off ? `, ${off}` : ''}` : off;
+  const unlinked = !held.linked && goods.some((x) => !eco.allowed(x, held) && eco.onlyOf(x).some((r) => r.k.startsWith('d:')));
+  const empty = goods.length ? 'Nothing here for your roles yet.' : 'Nothing for sale yet.';
+  const status = unlinked ? 'Link Discord in Me to see your job items.' : !all.length ? empty : have != null ? `You have ${have} coins${off ? `, ${off}` : ''}` : off;
   return page('Shop', rows, { status, r: 'shop' });
 }
 
@@ -99,14 +105,19 @@ async function sell(t, env, verb, q) {
     return result(r, 'Sold');
   }
   const doc = eco.buyback(env.server);
-  const rate = await eco.rateOf(rateCtx(env), env.player);
-  const entries = Object.entries(doc.items).sort(([, a], [, b]) => byName(a.name, b.name));
+  const held = await eco.rolesOf(rateCtx(env), env.player);
+  const rate = await eco.rateOf(rateCtx(env), env.player, held);
+  const every = Object.entries(doc.items);
+  const entries = every.filter(([, x]) => eco.allowed(x, held)).sort(([, a], [, b]) => byName(a.name, b.name));
   const groups = new Map();
-  for (const [, x] of entries) if (x.material && !own(doc.items, String(x.hash)) && !groups.has(x.hash)) groups.set(x.hash, x.base || x.name);
+  const opens = (x) => !own(doc.items, String(x.hash)) || !eco.allowed(own(doc.items, String(x.hash)), held);
+  for (const [, x] of entries) if (x.material && opens(x) && !groups.has(x.hash)) groups.set(x.hash, x.base || x.name);
   const rows = [...groups].map(([hash, base]) => row(link('sell', ['q'], { k: `all:${hash}` }), base, 'any kind, priced by what you carry'))
-    .concat(entries.map(([k, x]) => row(link('sell', ['q'], { k }), x.name, `${eco.sellUnit(env.server, x, rate)} coins each${x.daily ? `, ${x.daily} a day` : ''}`)));
+    .concat(entries.map(([k, x]) => row(link('sell', ['q'], { k }), x.name, `${eco.sellUnit(env.server, x, rate)} coins each${x.daily ? `, ${x.daily} a day` : ''}${eco.onlyText(x) ? `, ${eco.onlyNames(x)}` : ''}`)));
   const bonus = rate.sellBy && rate.sell !== 100 ? ` ${rate.sellBy} price, ${rate.sell}%.` : '';
-  const status = doc.paused ? 'Buying is paused right now.' : rows.length ? `Tap one to see the offer.${bonus}` : 'The bot buys nothing yet.';
+  const unlinked = !held.linked && every.some(([, x]) => !eco.allowed(x, held) && eco.onlyOf(x).some((r) => r.k.startsWith('d:')));
+  const none = every.length ? 'Nothing here for your roles yet.' : 'The bot buys nothing yet.';
+  const status = doc.paused ? 'Buying is paused right now.' : unlinked ? 'Link Discord in Me to see your job items.' : rows.length ? `Tap one to see the offer.${bonus}` : none;
   return page('Sell', manage(t, env, 'sell', 'Edit the sell list').concat(rows), { status, r: 'sell' });
 }
 

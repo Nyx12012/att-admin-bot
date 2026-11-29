@@ -15,7 +15,7 @@ namespace BotCore
 {
     public class Entry : MelonMod
     {
-        public const string Version = "1.8.0";
+        public const string Version = "1.8.1";
 
         bool _registered, _room;
         float _roomQuietUntil;

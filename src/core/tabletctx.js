@@ -23,8 +23,13 @@ function textOf(payload, names = {}) {
 
 class TabletContext extends Context {
   constructor(bot, server, actor, command, sub, values, confirmer, who = {}) {
+    const roleNames = new Set(who.roleOptions || []);
     const options = {
-      get: (name) => (values[name] == null ? null : { name, value: values[name] }),
+      get: (name) => {
+        if (values[name] == null) return null;
+        if (roleNames.has(name)) return { name, value: values[name], role: who.roleOf ? who.roleOf(values[name]) : null };
+        return { name, value: values[name] };
+      },
       getSubcommand: () => sub,
       getSubcommandGroup: () => null,
     };

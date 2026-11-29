@@ -232,7 +232,7 @@ class Tablet {
     if (verb === 'w') return this.forms.wizard(env, area, leaf, q);
     if (verb === 'p') return this.forms.picker(env, area, leaf, opt, q);
     if (!leaf || !this.forms.visible(env, area, leaf)) throw new UserError('That command is not on the tablet for you.');
-    const values = this.forms.typed(leaf, q);
+    const values = this.forms.typed(leaf, q, env);
     if (NOT_SELF.has(leaf.key)) {
       const who = values.player || values.target;
       if (who && who.toLowerCase() === env.player.toLowerCase()) throw new UserError('Pick someone else.');
@@ -250,7 +250,27 @@ class Tablet {
   context(env, area, cmd, sub, values, confirmer = null) {
     const key = sub ? `${cmd.data.name}.${sub}` : cmd.data.name;
     const level = top(env.level, this.lift(env, area, key));
-    return new TabletContext(this.bot, env.server, env.player, cmd, sub || null, values, confirmer, { discordId: env.discordId, member: env.member, guild: env.guild, level, roles: env.roles });
+    const leaf = this.forms.leaf(cmd.data.name, sub);
+    const roleOptions = leaf ? leaf.options.filter((o) => o.kind === 'drole').map((o) => o.name) : [];
+    return new TabletContext(this.bot, env.server, env.player, cmd, sub || null, values, confirmer, { discordId: env.discordId, member: env.member, guild: env.guild, level, roles: env.roles, roleOptions, roleOf: (id) => this.discordRole(env, id) });
+  }
+
+  guildOf(env) {
+    if (env.guild && env.guild.roles) return env.guild;
+    const guilds = this.bot.client && this.bot.client.guilds;
+    return (guilds && guilds.cache && guilds.cache.get(env.server.guildId)) || null;
+  }
+
+  discordRoles(env) {
+    const guild = this.guildOf(env);
+    if (!guild || !guild.roles || !guild.roles.cache) return null;
+    return [...guild.roles.cache.values()].filter((r) => r && r.id !== guild.id && r.name !== '@everyone' && !r.managed)
+      .sort((a, b) => (b.position || 0) - (a.position || 0) || String(a.name).localeCompare(String(b.name)));
+  }
+
+  discordRole(env, id) {
+    const list = this.discordRoles(env);
+    return (list || []).find((r) => r.id === String(id)) || null;
   }
 
   may(env, area, name, sub) {

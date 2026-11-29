@@ -141,6 +141,7 @@ namespace BotCore
         const float PingSeconds = 5f;
         const float MirrorSeconds = 0.5f;
         const float MirrorRange = 8f;
+        const float MirrorLeave = 10f;
         const string RoomRule = "room";
         static readonly TabletAsk Ping = new TabletAsk { Id = -1, Player = "", Pages = new string[0], Roles = new string[0], Ask = "", ClientVersion = "" };
 
@@ -754,10 +755,12 @@ namespace BotCore
                     Client v = vv.Value;
                     if (!v.Hello || !v.Mirrors) continue;
                     bool self = ReferenceEquals(ov.Key, vv.Key);
-                    if (self && (_selfTest == null || _selfTest != (NameOf(ov.Key) ?? "").Trim().ToLowerInvariant())) continue;
+                    bool selfOn = self && _selfTest != null && _selfTest == (NameOf(ov.Key) ?? "").Trim().ToLowerInvariant();
+                    if (self && !selfOn && !o.Shown.ContainsKey(vv.Key)) continue;
                     string text = null;
                     Vector3 a, b;
-                    if (o.View != null && at.TryGetValue(ov.Key, out a) && at.TryGetValue(vv.Key, out b) && (self || (a - b).sqrMagnitude <= MirrorRange * MirrorRange))
+                    float range = o.Shown.ContainsKey(vv.Key) ? MirrorLeave : MirrorRange;
+                    if (o.View != null && (!self || selfOn) && at.TryGetValue(ov.Key, out a) && at.TryGetValue(vv.Key, out b) && (self || (a - b).sqrMagnitude <= range * range))
                     {
                         string vname = NameOf(vv.Key);
                         List<string> vroles = self ? _selfRoles : RolesOf(vv.Key);

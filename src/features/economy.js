@@ -7,6 +7,7 @@ const STALE_MS = 120000;
 const POUCH = 61648;
 const ATM = /^ATM Coin Bank/i;
 const ATM_METERS = 15;
+const MAX_ONLY = 10;
 
 function atLeast(text, major, minor) {
   const m = String(text || '').match(/^BotCore (\d+)\.(\d+)/);
@@ -71,18 +72,90 @@ class Economy {
     return m && m[1] !== '-' ? m[1].split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : [];
   }
 
-  async rateOf(ctx, username) {
+  async rolesOf(ctx, username, { game = true } = {}) {
     const s = ctx.server;
-    const rates = Object.entries(this.rates(s));
-    const none = { buy: 100, sell: 100, buyBy: null, sellBy: null, items: [] };
-    if (rates.length === 0) return none;
     let member = ctx.i && ctx.i.member && ctx.i.member.roles ? ctx.i.member : null;
     if (!member) {
       const found = await this.bot.memberOf(s, this.bot.links.ownerOf(s, username));
       member = found ? found.member : null;
     }
     const discord = member && member.roles && member.roles.cache ? new Set(member.roles.cache.keys()) : new Set();
-    const game = new Set(ctx.gameRoles || (rates.some(([k]) => k.startsWith('g:')) ? await this.gameRoles(s, username) : []));
+    const games = new Set(ctx.gameRoles || (game ? await this.gameRoles(s, username) : []));
+    return { discord, game: games, linked: Boolean(member) || Boolean(this.bot.links.ownerOf(s, username)) };
+  }
+
+  onlyOf(item) {
+    return Array.isArray(item && item.only) ? item.only.filter((r) => r && typeof r.k === 'string') : [];
+  }
+
+  allowed(item, held) {
+    const only = this.onlyOf(item);
+    return only.length === 0 || only.some((r) => (r.k.startsWith('d:') ? held.discord.has(r.k.slice(2)) : held.game.has(r.k.slice(2))));
+  }
+
+  onlyNames(list) {
+    return [...new Set([].concat(list).flatMap((x) => this.onlyOf(x).map((r) => r.name)))].join(' or ');
+  }
+
+  onlyText(item) {
+    const names = this.onlyNames(item);
+    return names ? `${names} only` : '';
+  }
+
+  wantsGame(list, server) {
+    return Object.keys(this.rates(server)).some((k) => k.startsWith('g:')) || [].concat(list).some((x) => this.onlyOf(x).some((r) => r.k.startsWith('g:')));
+  }
+
+  refusal(list, held, verb, what) {
+    const names = this.onlyNames(list);
+    const link = !held.linked && [].concat(list).some((x) => this.onlyOf(x).some((r) => r.k.startsWith('d:'))) ? ' Discord roles count once your account is linked with /link.' : '';
+    return `Only ${names} can ${verb} ${what}.${link}`;
+  }
+
+  limitsOf(ctx) {
+    const out = [];
+    const role = ctx.role('role');
+    if (role) {
+      if (role.id === ctx.server.guildId || role.name === '@everyone') throw new UserError('@everyone is every player. Pick a job role, or use remove to open it to everyone.');
+      out.push({ k: `d:${role.id}`, name: String(role.name || 'Discord role').slice(0, 40) });
+    }
+    const raw = ctx.opt('gamerole');
+    if (raw) {
+      const game = String(raw).trim().toLowerCase();
+      if (!/^[a-z0-9 _-]{1,40}$/.test(game)) throw new UserError('Game role names use letters, numbers, spaces, - and _.');
+      if (game === 'everyone') throw new UserError('everyone is every player. Pick a job role, or use remove to open it to everyone.');
+      out.push({ k: `g:${game}`, name: game });
+    }
+    return out;
+  }
+
+  editOnly(ctx, item) {
+    const picked = this.limitsOf(ctx);
+    let list = this.onlyOf(item);
+    if (ctx.opt('remove')) {
+      list = picked.length ? list.filter((r) => !picked.some((p) => p.k === r.k)) : [];
+    } else {
+      if (picked.length === 0) throw new UserError('Pick a Discord role or a game role. To open it to everyone again, set remove to true with no role.');
+      for (const p of picked) {
+        const at = list.findIndex((r) => r.k === p.k);
+        if (at >= 0) list[at] = p;
+        else list.push(p);
+      }
+      if (list.length > MAX_ONLY) throw new UserError(`An item can be limited to ${MAX_ONLY} roles at most.`);
+    }
+    if (list.length) item.only = list;
+    else delete item.only;
+    return list;
+  }
+
+  async rateOf(ctx, username, held = null) {
+    const s = ctx.server;
+    const rates = Object.entries(this.rates(s));
+    const none = { buy: 100, sell: 100, buyBy: null, sellBy: null, items: [] };
+    if (rates.length === 0) return none;
+    const roles = held || await this.rolesOf(ctx, username, { game: rates.some(([k]) => k.startsWith('g:')) });
+    const discord = roles.discord;
+    const game = roles.game;
     const out = { ...none, items: [] };
     for (const [key, r] of rates) {
       const who = key.split('|')[0];
@@ -272,7 +345,9 @@ class Economy {
       const left = item.daily - this.counted(doc, this.today(), user.username, item.key);
       if (left < amount) throw new UserError(`You can buy ${Math.max(0, left)} more ${item.name} today.`);
     }
-    const rate = await this.rateOf(ctx, user.username);
+    const held = await this.rolesOf(ctx, user.username, { game: this.wantsGame(item, s) });
+    if (!this.allowed(item, held)) throw new UserError(this.refusal(item, held, 'buy', item.name));
+    const rate = await this.rateOf(ctx, user.username, held);
     const unit = this.buyUnit(item, rate);
     return this.lock(s, user.username, 'a purchase', async () => {
       const total = unit * amount;
@@ -420,9 +495,12 @@ class Economy {
     const user = await s.lookup(name);
     if (user.state !== 'online') throw new UserError('You have to be in game, carrying what you want to sell.');
     return this.lock(s, user.username, 'a sale', async () => {
+      const held = await this.rolesOf(ctx, user.username, { game: this.wantsGame(entries, s) });
+      const open = entries.filter((e) => this.allowed(e, held));
+      if (open.length === 0) throw new UserError(this.refusal(entries, held, 'sell', title));
       await this.checkPlace(s, user);
-      const rate = await this.rateOf(ctx, user.username);
-      const plan = await this.planSale(s, user, entries, wanted);
+      const rate = await this.rateOf(ctx, user.username, held);
+      const plan = await this.planSale(s, user, open, wanted);
       for (const r of plan.rows) r.unit = this.sellUnit(s, r.entry, rate);
       const skipped = plan.unpriced.length ? ` The bot does not buy ${plan.unpriced.join(', ')}.` : '';
       if (plan.rows.length === 0) {

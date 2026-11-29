@@ -163,7 +163,17 @@ namespace BotCore.Client
             dirty = true;
         }
 
+        internal static bool KeptOnly;
+
         internal static TextRenderer TextDonor()
+        {
+            TextRenderer live = LiveDonor();
+            if (live != null && live.name == "Title") MenuText.Keep(live);
+            if (KeptOnly && MenuText.Kept != null) return MenuText.Kept;
+            return live != null ? live : MenuText.Kept;
+        }
+
+        static TextRenderer LiveDonor()
         {
             SocialTablet t = lastLocal;
             if (t == null) return null;
@@ -200,6 +210,7 @@ namespace BotCore.Client
                 if (ui != null) Begin(ui);
                 else Mod.Say("The bot page could not be built on this tablet. See the log.");
             }
+            if (MenuText.Kept == null) TextDonor();
         }
 
         internal static void FromWheel(Controller c)
@@ -590,6 +601,7 @@ namespace BotCore.Client
             {
                 nextRender = now + RenderEvery;
                 dirty = false;
+                if (MenuText.Kept == null) TextDonor();
             }
         }
 

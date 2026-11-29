@@ -69,6 +69,14 @@ item. A player with several roles gets the best buy price and the best sell pric
 that match the item. Selling never pays more than that player would pay
 to buy the same item, so no role can print coins. Discord roles count once the player used `/link`.
 
+**Job items.** `/shop only` sells an item to one job only: a Hunter sees the hunting bow in the shop,
+everyone else does not. Pick a Discord role, a role from the Server launcher, or both; a player with
+any of them can buy it. `/shop add` takes the same `role` and `gamerole` options when you add the
+item, and changing the price later keeps the role. `/shop only` with `remove` takes a role off, or
+with no role opens the item to everyone again. `/sell only` and `/sell add` do the same for the sell
+list, so only a Hunter can sell hides to the bot. `/shop list` and `/sell list` show every item with
+the job it is for; the tablet and `/shop menu` show each player only what their roles can buy.
+
 **The bot tablet in game (needs BotCore).** Players with the `BotCore.Client.dll` mod get a Bot Menu
 bubble on the quick access wheel. It opens your bot on their tablet. Every player gets Shop, Sell,
 Me (coins, withdraw, a code to link Discord, stats) and their own Plots (trust friends, pick a main

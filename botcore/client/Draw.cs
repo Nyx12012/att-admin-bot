@@ -143,6 +143,9 @@ namespace BotCore.Client
         static GameObject _holder;
         static TextRenderer _probe;
         static int _frames;
+        static GameObject _keepHolder;
+        static TextRenderer _kept;
+        static TextFont _keptFace;
 
         static FieldInfo Field(string name)
         {
@@ -199,6 +202,35 @@ namespace BotCore.Client
                 font.RequestCharactersInTexture(all.ToString());
             }
             catch (Exception e) { Mod.Warn("glyphs", "The menu font could not load its letters: " + e.Message); }
+        }
+
+        internal static TextRenderer Kept
+        {
+            get { return _kept != null && _kept.Font != null ? _kept : null; }
+        }
+
+        internal static void Keep(TextRenderer title)
+        {
+            if (title == null || title.Font == null || !Ready) return;
+            if (_kept != null && _keptFace == title.Font) return;
+            try
+            {
+                if (_keepHolder == null)
+                {
+                    _keepHolder = new GameObject("BotCore Text Donor");
+                    _keepHolder.SetActive(false);
+                    UnityEngine.Object.DontDestroyOnLoad(_keepHolder);
+                }
+                if (_kept != null) UnityEngine.Object.Destroy(_kept.gameObject);
+                _kept = Make(title, _keepHolder.transform, _keepHolder.transform, "Kept Title", TextAlignment.Left, Quaternion.identity);
+                _keptFace = title.Font;
+                Mod.Ev("donor-kept", "from=" + title.name);
+            }
+            catch (Exception e)
+            {
+                _kept = null;
+                Mod.Warn("donor-keep", "The tablet text could not be kept for later: " + e.Message);
+            }
         }
 
         internal static void Forget()
