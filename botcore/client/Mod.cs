@@ -15,7 +15,7 @@ namespace BotCore.Client
 {
     public class Mod : MelonMod
     {
-        public const string Version = "1.9.1";
+        public const string Version = "1.10.0";
         internal static MelonLogger.Instance Log;
 
         static readonly Dictionary<string, float> quietUntil = new Dictionary<string, float>();
@@ -51,6 +51,7 @@ namespace BotCore.Client
         {
             if (!_on) return;
             Step("network", Net.Tick);
+            Step("strings", StringFile.Tick);
             Step("tablet", BotTablet.Tick);
             Step("menu", BigMenu.Tick);
             Step("room", Room.Tick);

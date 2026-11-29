@@ -100,6 +100,10 @@ buttons without a new client.
   accent colour, panel brightness and the tablet's text colour. Room: the floor, walls and sky around
   the control room, board size, map screen size, hidden boards and the layout. Saved on your PC, and
   everything redraws at once. Every player with client 1.9 gets the Settings row.
+- **Saved strings** (on Spawn, owner only by default): save what you hold or the next item you pick
+  up, then spawn it at you, mail it to you or spawn it for a player. Client 1.10 adds Add from my
+  strings file and Copy to my strings file: `UserData\BotCore.Client\strings.txt`, one
+  `name = save string` per line, sent to the bot in pieces.
 - **Commands**: every bot command as a form. Options are picked from lists: online players,
   items (in your hands, recent, shop, sell list, A to Z), numbers, choices.
 
@@ -114,7 +118,7 @@ The big menu needs BotCore.Client 1.7 and BotCore.Server 1.7. With an older half
 which one to update. Handles, compass buttons, Settings and the sky control room need BotCore.Client
 1.8 and bot 2.5. The boards on the walls, the look settings and seeing others' tablets need
 BotCore.Client 1.9; the room's guard, its server floor and seeing others' tablets need BotCore.Server
-1.8 and bot 2.6.
+1.8 and bot 2.6. The strings file rows need BotCore.Client 1.10 and bot 2.8; the server stays 1.8.
 
 The item pictures in the menu come from Hazy's Item List, a community sheet, used with Hazy's OK. A client built with
 `-NoIcons` shows a letter for every row instead.

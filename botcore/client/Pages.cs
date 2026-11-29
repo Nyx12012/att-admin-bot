@@ -191,6 +191,8 @@ namespace BotCore.Client
             string label = Str(o, "t");
             if (!r.IsText && mode == "o") r.Run = delegate { Mod.Ev("tablet-open", "what=" + key); BigMenu.Request(key); };
             else if (!r.IsText && mode == "k") r.Run = delegate { BigMenu.TypeFor(key, label, detail); };
+            else if (!r.IsText && mode == "f") r.Run = delegate { Mod.Ev("tablet-press", "go=strings-up"); StringFile.Upload(key, Show); };
+            else if (!r.IsText && mode == "g") r.Run = delegate { Mod.Ev("tablet-press", "go=strings-down"); StringFile.Download(key, Show); };
             else if (!r.IsText) r.Run = delegate { Tap(key, mode); };
             return r;
         }
@@ -210,6 +212,11 @@ namespace BotCore.Client
                 else BotTablet.Push(next);
             });
             BotTablet.Dirty();
+        }
+
+        static void Show(JObject a)
+        {
+            BotTablet.Push(FromAnswer(a, BotTablet.PerFor(BotTablet.Depth + 1)));
         }
 
         internal static Page Result(JObject a)

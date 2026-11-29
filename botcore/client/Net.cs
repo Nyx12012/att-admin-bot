@@ -135,7 +135,7 @@ namespace BotCore.Client
 
         sealed class Later
         {
-            internal string Route;
+            internal string Route, Data;
             internal int At, N;
             internal Action<JObject> Done;
             internal bool Quiet;
@@ -244,7 +244,7 @@ namespace BotCore.Client
             {
                 Later next = Line[0];
                 Line.RemoveAt(0);
-                Send(next.Route, next.At, next.N, next.Done, next.Quiet);
+                Send(next.Route, next.At, next.N, next.Done, next.Quiet, next.Data);
             }
             if (Waiters.Count == 0) return;
             List<int> late = null;
@@ -324,7 +324,17 @@ namespace BotCore.Client
             Ask(route, at, n, done, false);
         }
 
+        internal static void AskWith(string route, string data, Action<JObject> done)
+        {
+            Ask(route, 0, 1, done, false, data);
+        }
+
         internal static void Ask(string route, int at, int n, Action<JObject> done, bool quiet)
+        {
+            Ask(route, at, n, done, quiet, null);
+        }
+
+        static void Ask(string route, int at, int n, Action<JObject> done, bool quiet, string data)
         {
             if (_server == null || Current == null)
             {
@@ -338,13 +348,13 @@ namespace BotCore.Client
                     done(Failure("Too many requests are waiting. Try again in a moment."));
                     return;
                 }
-                Line.Add(new Later { Route = route, At = at, N = n, Done = done, Quiet = quiet });
+                Line.Add(new Later { Route = route, At = at, N = n, Done = done, Quiet = quiet, Data = data });
                 return;
             }
-            Send(route, at, n, done, quiet);
+            Send(route, at, n, done, quiet, data);
         }
 
-        static void Send(string route, int at, int n, Action<JObject> done, bool quiet)
+        static void Send(string route, int at, int n, Action<JObject> done, bool quiet, string data)
         {
             if (_server == null || Current == null)
             {
@@ -357,6 +367,7 @@ namespace BotCore.Client
             o["go"] = route ?? "";
             o["at"] = at;
             o["n"] = n;
+            if (data != null) o["d"] = data;
             string json = o.ToString(Formatting.None);
             if (json.Length > Wire.MaxChars || !Wire.Send(_server, Wire.Ask, json))
             {

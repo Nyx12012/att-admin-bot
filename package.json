@@ -1,6 +1,6 @@
 {
   "name": "att-admin-bot",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "A self-hosted Discord bot for running an A Township Tale server on TavernLib.",
   "main": "src/index.js",
   "private": true,

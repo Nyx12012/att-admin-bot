@@ -33,6 +33,8 @@ async function generic(ctx, focused) {
       return matches(keys(ctx, 'locations'), q);
     case 'kit':
       return matches(keys(ctx, 'kits'), q);
+    case 'saved':
+      return matches(keys(ctx, 'strings'), q);
     case 'buff':
       return matches(keys(ctx, 'buffs'), q);
     case 'plot':

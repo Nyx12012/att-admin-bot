@@ -518,9 +518,101 @@ function menuRows(t, env, what) {
   return what.filter((w) => w !== 'move' || env.pages.includes('move')).map((w) => all[w]);
 }
 
+function clientAt(env, major, minor) {
+  const m = String(env.client || '').match(/^(\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor));
+}
+
+function strLink(a, key, extra = {}) {
+  return link('spawn', ['strings'], { a, s: key, ...extra });
+}
+
+function strDetail(x) {
+  return `${x.item || 'item'}, ${x.data.length} characters`;
+}
+
+async function strHold(t, env) {
+  if (!t.may(env, 'spawn', 'string', 'hold')) throw new UserError('Saving strings is for the server owner on this server.');
+  const lib = t.bot.strings;
+  const held = await lib.held(env.server, env.player);
+  if (held.length === 0) {
+    t.setSession(env.server, env.player, { mode: 'string', left: 1 });
+    t.note(env, 'string hold', 'next pickup', 'ok');
+    return { ok: true, title: 'Pick it up', rows: [], text: 'Your hands are empty. Pick up the item you want to keep in the next 5 minutes and it is saved.' };
+  }
+  const out = [];
+  for (const e of held) {
+    const r = await lib.capture(env.server, e, { by: `${env.player} (in game)`, from: 'held' });
+    out.push(r.same ? `${r.item} is already saved as ${r.key}.` : `Saved ${r.item} as ${r.key}.`);
+    t.note(env, 'string hold', `${r.item} ${e.Identifier}`, 'ok', `${r.key}, ${r.size} characters, held`);
+  }
+  return { ok: true, title: 'Saved', rows: [], text: out.join(' ') };
+}
+
+function strUp(t, env, q) {
+  if (!t.may(env, 'spawn', 'string', 'save')) throw new UserError('Saving strings is for the server owner on this server.');
+  const lib = t.bot.strings;
+  const r = lib.part(env.server, env.player, { name: q.n, i: Number(q.i), of: Number(q.of), d: env.data });
+  if (!r.done) return { ok: true, title: 'Strings', rows: [], text: `Got piece ${r.got} of ${r.of}.` };
+  const saved = lib.put(env.server, r.key, r.text, { by: `${env.player} (in game)`, from: 'file' });
+  t.note(env, 'string file', saved.key, 'ok', `${saved.size} characters${saved.replaced ? ', replaced' : ''}${saved.same ? ', same' : ''}`);
+  return { ok: true, title: saved.key, rows: [], text: saved.same ? 'already saved' : saved.replaced ? 'replaced' : 'saved' };
+}
+
+function strDown(t, env, q) {
+  if (!t.may(env, 'spawn', 'string', 'list')) throw new UserError('Saved strings are for the server owner on this server.');
+  const r = t.bot.strings.piece(env.server, q.s, Number(q.i || 0));
+  return { ok: true, title: r.key, rows: [], text: '', d: r.d, of: r.of };
+}
+
+function strOne(t, env, x) {
+  const rows = [
+    row(strLink('spawn', x.key), 'Spawn at me', 'in front of you', { c: 1 }),
+    row(strLink('mail', x.key), 'Mail to me', 'to your mailbox'),
+    row(strLink('for', x.key), 'Spawn for a player', 'pick who'),
+  ];
+  if (t.canType(env)) rows.push(row(`${strLink('rename', x.key)}&to=`, `name: ${x.key}`, 'New name (up to 32)', { m: 'k' }));
+  if (clientAt(env, 1, 10)) rows.push(row(strLink('down', x.key), 'Copy to my strings file', 'BotCore.Client strings.txt', { m: 'g' }));
+  rows.push(row(strLink('delete', x.key), 'Delete', 'from the saved strings', { c: 1, w: 1 }));
+  return page(x.key, rows, { r: strLink('one', x.key), status: `${strDetail(x)}${x.by ? `, by ${x.by}` : ''}` });
+}
+
+async function strings(t, env, q) {
+  if (!t.may(env, 'spawn', 'string', 'list')) throw new UserError('Saved strings are for the server owner on this server.');
+  const a = String(q.a || '');
+  if (a === 'hold') return strHold(t, env);
+  if (a === 'up') return strUp(t, env, q);
+  if (a === 'down') return strDown(t, env, q);
+  const lib = t.bot.strings;
+  if (a) {
+    const x = lib.get(env.server, q.s);
+    if (a === 'one') return strOne(t, env, x);
+    if (a === 'spawn') return t.run(env, 'spawn', 'string', 'spawn', { saved: x.key, player: env.player });
+    if (a === 'mail') return t.run(env, 'spawn', 'string', 'mail', { saved: x.key, name: env.player });
+    if (a === 'delete') return t.run(env, 'spawn', 'string', 'delete', { saved: x.key });
+    if (a === 'rename') {
+      const to = String(q.to || '').trim();
+      if (!to) throw new UserError('Type a new name.');
+      return t.run(env, 'spawn', 'string', 'rename', { saved: x.key, to });
+    }
+    if (a === 'for') {
+      if (q.p) return t.run(env, 'spawn', 'string', 'spawn', { saved: x.key, player: String(q.p).slice(0, 64) });
+      const rows = t.online(env).map((n) => row(strLink('for', x.key, { p: n }), n, 'spawn it in front of them', { c: 1 }));
+      return page(`${x.key} for`, rows, { r: strLink('for', x.key), status: rows.length ? '' : 'Nobody is online.' });
+    }
+    throw new UserError('That strings button is not known.');
+  }
+  const all = lib.list(env.server);
+  const rows = [row(link('spawn', ['strings'], { a: 'hold' }), 'Save what you hold', 'or the next item you pick up')];
+  if (clientAt(env, 1, 10)) rows.push(row(link('spawn', ['strings'], { a: 'up' }), 'Add from my strings file', 'BotCore.Client strings.txt', { m: 'f' }));
+  for (const x of all) rows.push(row(strLink('one', x.key), x.key, strDetail(x)));
+  return page('Saved strings', rows, { r: 'spawn/strings', status: all.length ? `${all.length} saved` : 'None saved yet.' });
+}
+
 async function spawn(t, env, verb, q) {
   if (verb === 'menu') return menuSpawn(t, env, q);
   if (verb === 'undo') return undoSpawn(t, env);
+  if (verb === 'strings') return strings(t, env, q);
   const last = t.bot.spawns.last(env.server, t.actor(env));
   const rows = [
     ...menuRows(t, env, ['item', 'prefab', 'move']),
@@ -529,6 +621,7 @@ async function spawn(t, env, verb, q) {
     row(link('spawn', ['w', 'mail', NONE], { player: env.player, amount: 1 }), 'Mail an item', 'to a mailbox, stacks come in pouches'),
   ];
   if (t.may(env, 'spawn', 'kit', 'give')) rows.push(row(link('spawn', ['w', 'kit', 'give'], { player: env.player }), 'Give a kit', 'a saved set of items'));
+  if (t.may(env, 'spawn', 'string', 'list')) rows.push(row(link('spawn', ['strings']), 'Saved strings', 'exact items: save, spawn, mail'));
   return page('Spawn', rows, { r: 'spawn' });
 }
 

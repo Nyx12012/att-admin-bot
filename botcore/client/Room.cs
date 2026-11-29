@@ -1037,6 +1037,16 @@ namespace BotCore.Client
                 Say(b, "Type it in the big menu, the answer comes back here.", BigMenu.Grey);
                 return;
             }
+            if (l.Mode == "f" || l.Mode == "g")
+            {
+                Board back = b;
+                Action<JObject> show = delegate(JObject a) { Answer(back, a, "", 0, BotPages.Ok(a) ? 1 : 2, back.Gen); };
+                if (l.Mode == "f") StringFile.Upload(l.Key, show);
+                else StringFile.Download(l.Key, show);
+                Say(b, l.Mode == "f" ? "Sending strings.txt to the bot." : "Copying it into strings.txt.", BigMenu.Grey);
+                Mod.Ev("room-strings", "what=" + (l.Mode == "f" ? "up" : "down"));
+                return;
+            }
             float now = Time.unscaledTime;
             if (l.Confirm && !(b.Armed == l.Key && now < b.ArmedUntil))
             {

@@ -166,6 +166,7 @@ class Tablet {
     const env = await this.env(server, player, allowedPages, roles, int(ask.at, 0, 100000, 0), int(ask.n, 1, 8, 3));
     env.client = str(data.client, 16);
     env.room = typeof data.room === 'boolean' ? data.room : null;
+    env.data = typeof ask.d === 'string' ? ask.d.slice(0, 900) : '';
     return this.shape(env, await this.route(env, route));
   }
 
@@ -188,7 +189,7 @@ class Tablet {
       return { ok: true, title: p.title, status: p.status, rows: all.slice(at, at + env.n), total: all.length, at, r: p.r };
     }
     const out = { ok: p.ok !== false, title: p.title, status: p.status, rows: p.rows || [], text: p.text || '' };
-    for (const k of ['pick', 'spot', 'seat', 'total', 'at']) if (p[k]) out[k] = p[k];
+    for (const k of ['pick', 'spot', 'seat', 'total', 'at', 'd', 'of']) if (p[k]) out[k] = p[k];
     return out;
   }
 
@@ -418,6 +419,7 @@ class Tablet {
     if (!hit) return;
     const label = prefabName(hit.Name || itemName) || 'that item';
     const it = items.byHash(hit.PrefabHash);
+    if (s.mode === 'string') return this.savePicked(server, name, hit, label);
     if (s.mode === 'info') {
       await server.message(name, `${label}: code ${hit.PrefabHash}${it && it.material ? ', takes a material' : ''}`, 6).catch(() => {});
       return;
@@ -432,6 +434,21 @@ class Tablet {
     } else {
       await server.message(name, `Destroyed ${label}. ${s.left} more.`, 4).catch(() => {});
     }
+  }
+
+  async savePicked(server, name, hit, label) {
+    this.setSession(server, name, null);
+    const tag = `${name} (in game)`;
+    let r;
+    try {
+      r = await this.bot.strings.capture(server, hit, { by: tag, from: 'pickup' });
+    } catch (e) {
+      this.bot.audit.write({ guildId: server.guildId, userId: null, userTag: tag, command: 'string hold (tablet)', args: `${label} ${hit.Identifier}`, outcome: 'refused', detail: e.message });
+      await server.message(name, `Could not save ${label}: ${e.message}`, 6).catch(() => {});
+      return;
+    }
+    this.bot.audit.write({ guildId: server.guildId, userId: null, userTag: tag, command: 'string hold (tablet)', args: `${label} ${hit.Identifier}`, outcome: 'ok', detail: `${r.key}, ${r.size} characters, picked up` });
+    await server.message(name, r.same ? `${label} is already saved as ${r.key}.` : `Saved ${label} as ${r.key}.`, 6).catch(() => {});
   }
 }
 

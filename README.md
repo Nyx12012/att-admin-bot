@@ -83,8 +83,8 @@ Me (coins, withdraw, a code to link Discord, stats) and their own Plots (trust f
 plot, set the arrival spot). Staff get Players (bring, go to, heal, freeze, kick, ban, kill, god
 mode, inventory and more), Plots (list, create where you stand, edit, delete), Cleanup (count then
 clear loose items near you, destroy the next items you pick up, show the code of what you pick up,
-run a cleanup rule), Server (time, save, restart, festivals), Spawn (items and kits, with an item
-picker) and Commands: every bot command gets a form with pickers for players, items, numbers and
+run a cleanup rule), Server (time, save, restart, festivals), Spawn (items, kits and saved strings,
+with an item picker) and Commands: every bot command gets a form with pickers for players, items, numbers and
 choices, under the same rules as on Discord. Only commands that need typed text stay on Discord.
 You choose which roles see each page, and a player whose roles open no page never sees the bubble.
 No Discord link is needed in game.
@@ -105,6 +105,16 @@ meetings and surprises. Kill and death leaderboards and time online with `/stats
 
 **Admin tools.** Button panels, console kits, spawning from save strings, looking into chunks and
 resetting them, removing one item from the ground, and posts as the bot.
+
+**Saved strings.** A save string is the game's own text for one exact item and what is inside it: a
+bag with its contents, a forged tool, a cooked meal. `/string save` keeps one under a name,
+`/string hold` saves what a player holds, and `/string spawn` and `/string mail` make it again by name
+(or from a pasted string, as before). On the tablet, Spawn has Saved strings: Save what you hold (or
+the next item you pick up), then Spawn at me, Mail to me or Spawn for a player. With BotCore.Client
+1.10 you can also keep strings in a file on your own PC, `UserData\BotCore.Client\strings.txt`, one
+`name = save string` per line: Add from my strings file sends them to the bot, and Copy to my strings
+file writes a saved one into it, so a string saved on one server works on another. Owner only by
+default, like `/string`.
 
 **Raw console.** `/cmd` sends any console command. It is owner only unless you grant it.
 
