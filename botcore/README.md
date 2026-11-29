@@ -69,14 +69,33 @@ buttons without a new client.
   tap. Walking 3 m from a pinned menu closes it. Only you see the menu; others see your tablet. The
   keyboard opens beside the tablet, on your free hand's side, and holds still while you type.
 - **Control room** (staff, on the Players page): lifts you to a staff room high above the map, a
-  dark floor with six big boards in a ring around you: Players, a live Map with every player and the
-  server's fps, memory and uptime, Cleanup, Commands, Spawn and Server. Each board works like a
-  tablet page; tap a dot on the map to open that player. Up to eight staff can be up there at once
-  and see each other. Leave on any board puts you back where you stood. Boards here opens the same
-  boards where you stand instead. If you quit while up there, the bot sends you back when you join.
-- **Settings** (on the bot menu, and bottom right of the big menu): grab handles on or off, compass
-  or look buttons, handle axes, snapping, where the menu opens, button buzz, and whether a closed
-  fist presses buttons (no by default). Saved on your PC.
+  10 by 10 m floor with the boards hung on its walls, so the middle stays free to walk and talk. The
+  north wall is a big map screen with every player on it and a list of them beside the map: tap a
+  name to open that player on the Players board, and tap a crowded spot on the map to list only the
+  players there. The other walls hold Players, Cleanup and Server (east), Commands, Actions and Plots
+  (south), Spawn, Shop and Sell (west), each board working like a tablet page. Up to eight staff can
+  be up there at once and see each other. Leave on any board puts you back where you stood. Boards
+  here opens six boards in a ring where you stand instead. If you quit while up there, the bot sends
+  you back when you join.
+- **Your own room**: Move on a board's header, then close your hand on the board and carry it. Let
+  go and it stays, facing you, or snaps flat onto a wall when you let go near one. Hide (Home while
+  moving) takes a board off your walls. Your layout is saved on your PC, and Settings, Room puts the
+  boards back.
+- **The room is guarded**: the server keeps its own floor and walls up there, so dropped items stay
+  on the floor, and it watches a radius around the room (30 m by default). Anyone without the
+  room role who gets inside, by flying or teleporting, is moved back out by the server; if they stay
+  or come back within a minute they are kicked. Every move and kick goes to the audit and the Discord
+  log.
+- **Others see your tablet**: players near you see the page you have open on your bot tablet, drawn
+  on your tablet. Each of them sees only the rows their own role opens: a player looking at a staff
+  tablet sees the shop, sell and other player rows, staff see everything. Me (your link code and
+  balance) is never shown. The big menu and the room boards stay yours alone.
+- **Settings** (on the bot menu, and bottom right of the big menu), three tabs. Moving: grab handles
+  on or off, compass or look buttons, handle axes, snapping, where the menu opens, button buzz, and
+  whether a closed fist presses buttons. Look: theme (Night, Slate, Forest, Ember, Ocean, Plum),
+  accent colour, panel brightness and the tablet's text colour. Room: the floor, walls and sky around
+  the control room, board size, map screen size, hidden boards and the layout. Saved on your PC, and
+  everything redraws at once. Every player with client 1.9 gets the Settings row.
 - **Commands**: every bot command as a form. Options are picked from lists: online players,
   items (in your hands, recent, shop, sell list, A to Z), numbers, choices.
 
@@ -89,7 +108,9 @@ knows who you are.
 
 The big menu needs BotCore.Client 1.7 and BotCore.Server 1.7. With an older half the Spawn page says
 which one to update. Handles, compass buttons, Settings and the sky control room need BotCore.Client
-1.8 and bot 2.5; BotCore.Server 1.7 is enough.
+1.8 and bot 2.5. The boards on the walls, the look settings and seeing others' tablets need
+BotCore.Client 1.9; the room's guard, its server floor and seeing others' tablets need BotCore.Server
+1.8 and bot 2.6.
 
 The item pictures in the menu come from Hazy's Item List, a community sheet, used with Hazy's OK. A client built with
 `-NoIcons` shows a letter for every row instead.
@@ -112,7 +133,11 @@ cleanup = owner, admin, moderator
 server = owner, admin
 commands = owner, admin
 blocked =
+room = owner, admin, moderator
 ```
+
+`room` says who may be in the control room above the map. Anyone else inside its radius is moved out
+by the server, then kicked. With no `room` line the room follows the `players` line.
 
 What is on Players, Spawn, Move, Cleanup and Server works for anyone who sees the page. Commands uses the
 same rules as Discord: the role `owner` counts as the bot owner, `admin` as a Discord admin, and a
@@ -155,11 +180,18 @@ actions are written to the bot's audit log as `<name> (in game)`.
 - `botcore tablet block <name>`, `botcore tablet unblock <name>`, `botcore tablet blocked`: the
   `blocked =` line of `tablet.txt`
 - `botcore tablet roles <player>`: the TavernLib roles of an online player, for job role prices
+- `botcore tablet mirror <name> [roles]`: a test that shows a player their own tablet page beside it
+  the way a viewer with those roles sees it (`-` for none); `botcore tablet mirror off` stops it
+- `botcore room show`: where the control room is, its guard, who is inside and the last moves and
+  kicks
+- `botcore room set <x,y,z> [radius]`, `botcore room guard on|off`, `botcore room clear`: the room's
+  floor and guard. The bot sets these when it connects and when `/tablet room` changes them, and the
+  server keeps them in `UserData\BotCore\room.txt`
 - `botcore tablet hello` and `botcore tablet answer`: the bot's side of the tablet
 - `botcore heal`, `botcore stats`, `botcore sweep count|run`: older helpers. The bot does not use
   them; it uses TavernLib's stat commands and the game's own `wacky destroy-free` instead.
 
-The tablet uses network message 155 and the console event `BotCoreTablet`.
+The tablet uses network message 155 and the console events `BotCoreTablet` and `BotCoreRoom`.
 
 ## Build it yourself
 

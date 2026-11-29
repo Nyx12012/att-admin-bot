@@ -15,9 +15,10 @@ namespace BotCore
 {
     public class Entry : MelonMod
     {
-        public const string Version = "1.7.0";
+        public const string Version = "1.8.0";
 
-        bool _registered;
+        bool _registered, _room;
+        float _roomQuietUntil;
         float _quietUntil;
 
         public override void OnInitializeMelon()
@@ -53,6 +54,8 @@ namespace BotCore
                 }
                 log.Msg("BotCore " + Version + ": " + count + " commands ready");
                 TabletHost.Start(userData, log);
+                RoomGuard.Start(userData, log);
+                _room = true;
             }
             catch (Exception e)
             {
@@ -104,6 +107,18 @@ namespace BotCore
 
         public override void OnUpdate()
         {
+            if (_room)
+            {
+                try { RoomGuard.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _roomQuietUntil)
+                    {
+                        _roomQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The control room guard failed a frame: " + e);
+                    }
+                }
+            }
             if (!TabletHost.On) return;
             try { TabletHost.Tick(); }
             catch (Exception e)

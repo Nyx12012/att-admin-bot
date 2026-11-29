@@ -1,6 +1,9 @@
 const { UserError, quoteName } = require('../game/text');
 
 const SPOT = [-300, 900, 700];
+const RADIUS = 30;
+const RADIUS_MIN = 10;
+const RADIUS_MAX = 100;
 const SEATS = 8;
 const RING = 2.5;
 const LIFT = 0.15;
@@ -18,6 +21,11 @@ function text(v) {
   return v.map((n) => (Math.round(n * 100) / 100).toString()).join(',');
 }
 
+function atLeast(textValue, major, minor) {
+  const m = String(textValue || '').match(/^BotCore (\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor));
+}
+
 class Sky {
   constructor(bot) {
     this.bot = bot;
@@ -29,6 +37,56 @@ class Sky {
     const d = this.bot.store.get(`server-${server.id}-sky`, () => ({ spot: null, in: {} }));
     if (!d.in || typeof d.in !== 'object') d.in = {};
     return d;
+  }
+
+  radius(server) {
+    const r = Number(this.doc(server).radius);
+    return Number.isFinite(r) && r >= RADIUS_MIN && r <= RADIUS_MAX ? r : RADIUS;
+  }
+
+  guard(server) {
+    return this.doc(server).guard !== false;
+  }
+
+  setRadius(server, value) {
+    const r = Number(value);
+    if (!Number.isFinite(r) || r < RADIUS_MIN || r > RADIUS_MAX) throw new UserError(`The radius must be ${RADIUS_MIN} to ${RADIUS_MAX} metres.`);
+    this.doc(server).radius = Math.round(r);
+    this.save(server);
+    return this.radius(server);
+  }
+
+  setGuard(server, on) {
+    this.doc(server).guard = Boolean(on);
+    this.save(server);
+    return this.guard(server);
+  }
+
+  async push(server) {
+    if (!server.online) return null;
+    if (!server.botcore) await server.probeBotCore().catch(() => null);
+    if (!atLeast(server.botcore, 1, 8)) return null;
+    const set = String(await server.value(`botcore room set ${text(this.spot(server))} ${this.radius(server)}`));
+    if (/^error/.test(set)) throw new UserError(`BotCore refused the room: ${set.replace(/^error\s*/, '')}`);
+    const g = String(await server.value(`botcore room guard ${this.guard(server) ? 'on' : 'off'}`));
+    return `${set}; ${g}`;
+  }
+
+  async show(server) {
+    if (!server.online || !atLeast(server.botcore, 1, 8)) return null;
+    return String(await server.value('botcore room show'));
+  }
+
+  guarded(server, d) {
+    if (!d || typeof d !== 'object') return;
+    const name = String(d.player || '?').slice(0, 64);
+    const did = d.did === 'kicked' ? 'kicked' : 'moved';
+    const why = String(d.why || '').slice(0, 120);
+    const at = String(d.at || '').slice(0, 40);
+    const to = String(d.to || '').slice(0, 40);
+    this.bot.audit.write({ guildId: server.guildId, userId: 'bot', userTag: 'room guard', command: 'room guard', args: name, outcome: did, detail: `${why} at ${at}${did === 'moved' ? ` to ${to}` : ''}` });
+    const line = did === 'kicked' ? `**${name}** was kicked from the control room: ${why}.` : `**${name}** was moved out of the control room (${why}), from ${at} to ${to}.`;
+    if (this.bot.logs) this.bot.logs.line(server, 'room', line);
   }
 
   save(server) {
@@ -50,6 +108,7 @@ class Sky {
       d.spot = p;
     }
     this.save(server);
+    this.push(server).catch((e) => server.log('warn', `the room could not be sent to BotCore: ${e.message}`));
     return this.spot(server);
   }
 
@@ -176,6 +235,9 @@ class Sky {
   start() {
     for (const server of this.bot.servers.values()) {
       server.on('PlayerJoined', (d) => this.joined(server, d.user && d.user.username));
+      server.on('BotCoreRoom', (d) => this.guarded(server, d));
+      server.on('ready', () => this.push(server).catch((e) => server.log('warn', `the room could not be sent to BotCore: ${e.message}`)));
+      if (server.online) this.push(server).catch(() => null);
     }
   }
 
@@ -185,6 +247,8 @@ class Sky {
 }
 
 Sky.SPOT = SPOT;
+Sky.RADIUS = RADIUS;
 Sky.SEATS = SEATS;
+Sky.atLeast = atLeast;
 Sky.text = text;
 module.exports = Sky;

@@ -24,23 +24,23 @@ namespace BotCore.Client
         const float LeftX = -0.1475f, LeftW = 0.581f, PanelX = 0.309f, PanelW = 0.258f, PanelTop = 0.236f, PanelBottom = -0.272f, HeadY = 0.272f, RowY = 0.162f, PagerY = -0.243f;
         internal const int Plain = 0, Primary = 1, Danger = 2, Field = 3, TileCard = 4, TabRole = 5;
 
-        internal static readonly Color Slate = new Color(0.03f, 0.03f, 0.035f, 1f);
-        internal static readonly Color PanelBg = new Color(0.078f, 0.084f, 0.1f, 1f);
+        internal static Color Slate = new Color(0.03f, 0.03f, 0.035f, 1f);
+        internal static Color PanelBg = new Color(0.078f, 0.084f, 0.1f, 1f);
         internal static readonly Color ShadowC = new Color(0f, 0f, 0f, 0.75f);
-        internal static readonly Color StripC = new Color(0.06f, 0.064f, 0.078f, 1f);
+        internal static Color StripC = new Color(0.06f, 0.064f, 0.078f, 1f);
         internal static readonly Color[] Faces = new Color[] { new Color(0.18f, 0.2f, 0.25f, 1f), new Color(0.12f, 0.34f, 0.17f, 1f), new Color(0.34f, 0.11f, 0.11f, 1f), new Color(0.04f, 0.045f, 0.055f, 1f), new Color(0.13f, 0.14f, 0.17f, 1f), new Color(0.12f, 0.13f, 0.16f, 1f) };
         internal static readonly Color[] Frames = new Color[] { new Color(0.34f, 0.37f, 0.45f, 1f), new Color(0.33f, 0.68f, 0.38f, 1f), new Color(0.66f, 0.27f, 0.25f, 1f), new Color(0.32f, 0.35f, 0.43f, 1f), new Color(0.25f, 0.27f, 0.33f, 1f), new Color(0.26f, 0.28f, 0.34f, 1f) };
         internal static readonly Color[] Shines = new Color[] { new Color(0.3f, 0.33f, 0.4f, 1f), new Color(0.22f, 0.5f, 0.28f, 1f), new Color(0.5f, 0.19f, 0.18f, 1f), new Color(0.04f, 0.045f, 0.055f, 1f), new Color(0.2f, 0.22f, 0.27f, 1f), new Color(0.18f, 0.2f, 0.24f, 1f) };
-        internal static readonly Color FaceDim = new Color(0.1f, 0.105f, 0.12f, 1f);
-        internal static readonly Color FrameDim = new Color(0.19f, 0.2f, 0.23f, 1f);
+        internal static Color FaceDim = new Color(0.1f, 0.105f, 0.12f, 1f);
+        internal static Color FrameDim = new Color(0.19f, 0.2f, 0.23f, 1f);
         internal static readonly Color FrameDown = new Color(0.92f, 0.92f, 0.95f, 1f);
-        internal static readonly Color FramePick = new Color(1f, 0.78f, 0.25f, 1f);
-        internal static readonly Color FaceDown = new Color(0.03f, 0.03f, 0.035f, 1f);
-        internal static readonly Color FaceOn = new Color(0.4f, 0.29f, 0.07f, 1f);
-        internal static readonly Color ShineOn = new Color(0.62f, 0.48f, 0.16f, 1f);
+        internal static Color FramePick = new Color(1f, 0.78f, 0.25f, 1f);
+        internal static Color FaceDown = new Color(0.03f, 0.03f, 0.035f, 1f);
+        internal static Color FaceOn = new Color(0.4f, 0.29f, 0.07f, 1f);
+        internal static Color ShineOn = new Color(0.62f, 0.48f, 0.16f, 1f);
         internal static readonly Color Ink = Color.white;
         internal static readonly Color Grey = new Color(0.6f, 0.6f, 0.62f, 1f);
-        internal static readonly Color Gold = new Color(1f, 0.85f, 0.35f, 1f);
+        internal static Color Gold = new Color(1f, 0.85f, 0.35f, 1f);
         internal static readonly Color Bad = new Color(1f, 0.5f, 0.45f, 1f);
         internal static readonly Color Good = new Color(0.6f, 1f, 0.6f, 1f);
 
@@ -64,7 +64,16 @@ namespace BotCore.Client
         static readonly float[] CompassX = new float[] { 0.22f, 0.27f, 0.398f, 0.208f, 0.27f, 0.332f, 0.2123f, 0.2768f, 0.3413f, 0.4058f };
         static readonly float[] CompassY = new float[] { -0.004f, 0.148f, -0.004f, 0.1f, 0.052f, 0.1f, -0.052f, -0.052f, -0.052f, -0.052f };
         static readonly float[] CompassW = new float[] { 0.08f, 0.056f, 0.08f, 0.056f, 0.056f, 0.056f, 0.058f, 0.058f, 0.058f, 0.058f };
-        static readonly string[] SetPads = new string[] { "set:handles", "set:buttons", "set:axes", "set:snap", "set:menu", "set:buzz", "set:fist", "set:reset" };
+        static readonly string[][] SetPages = new string[][]
+        {
+            new string[] { "set:handles", "set:buttons", "set:axes", "set:snap", "set:menu", "set:buzz", "set:fist", "set:reset" },
+            new string[] { "set:theme", "set:accent", "set:bright", "set:ink", "set:lookreset" },
+            new string[] { "set:floor", "set:walls", "set:void", "set:boards", "set:map", "set:hidden", "set:layout", "set:roomreset" },
+        };
+        static readonly string[] SetTabs = new string[] { "set:tab:moving", "set:tab:look", "set:tab:room" };
+        static readonly string[] SetTabNames = new string[] { "Moving", "Look", "Room" };
+        static int _setPage;
+        static float _layoutUntil;
 
         sealed class Tile
         {
@@ -663,11 +672,13 @@ namespace BotCore.Client
             AddPad(donor, textRot, "send", 0.25f, -0.17f, 0.26f, 0.055f).Role = Primary;
             AddPad(donor, textRot, "wipe", -0.03f, -0.17f, 0.2f, 0.055f);
             for (int i = 0; i < TypeLines.Length; i++) TypeLines[i] = Label(donor, textRot, "Typed " + i, TextAlignment.Left);
-            for (int i = 0; i < SetPads.Length; i++)
-            {
-                MenuPad p = AddPad(donor, textRot, SetPads[i], i % 2 == 0 ? -0.222f : 0.222f, 0.15f - (i / 2) * 0.072f, 0.43f, 0.052f);
-                if (SetPads[i] == "set:reset") p.Role = Danger;
-            }
+            for (int pg = 0; pg < SetPages.Length; pg++)
+                for (int i = 0; i < SetPages[pg].Length; i++)
+                {
+                    MenuPad p = AddPad(donor, textRot, SetPages[pg][i], i % 2 == 0 ? -0.222f : 0.222f, 0.15f - (i / 2) * 0.072f, 0.43f, 0.052f);
+                    if (SetPages[pg][i].EndsWith("reset")) p.Role = Danger;
+                }
+            for (int i = 0; i < SetTabs.Length; i++) AddPad(donor, textRot, SetTabs[i], -0.373f + i * 0.14f, 0.212f, 0.13f, 0.04f).Role = TabRole;
             AddPad(donor, textRot, "settings", 0.384f, -0.288f, 0.108f, 0.03f).Size = SmallText;
 
             Arrange();
@@ -958,7 +969,12 @@ namespace BotCore.Client
                 return;
             }
             if (id.StartsWith("tab:")) { Switch(TabOf(id.Substring(4))); return; }
-            if (id == "settings") { Switch(_tab == 4 ? _backTab : 4); return; }
+            if (id == "settings")
+            {
+                if (_tab == 4 && !MayOpen("spawn") && !MayOpen("move")) { Shut("done"); return; }
+                Switch(_tab == 4 ? _backTab : 4);
+                return;
+            }
             if (_tab == 4) { SettingsPress(id); return; }
             if (_tab == 2) { MovePress(id); return; }
             if (_tab == 3) { TypePress(id); return; }
@@ -1096,8 +1112,52 @@ namespace BotCore.Client
             if (Prefs.Handles) Say("Grab an arrow to slide it, a ring to turn it.", Grey);
         }
 
+        static bool MayOpen(string page)
+        {
+            Menu m = Net.Current;
+            return m != null && m.Pages.Contains(page);
+        }
+
+        internal static void Repaint()
+        {
+            if (_root == null) return;
+            bool open = IsOpen;
+            int tab = _tab;
+            Vector3 at = _root.transform.position;
+            Quaternion rot = _root.transform.rotation;
+            HideKeyboard();
+            Handles.Hide();
+            UnityEngine.Object.Destroy(_root);
+            _root = null;
+            IsOpen = false;
+            bool built = false;
+            try { built = Build(); }
+            catch (Exception e) { Mod.Log.Error("Redrawing the bot menu failed: " + e); }
+            if (!built || !open) return;
+            _root.transform.position = at;
+            _root.transform.rotation = rot;
+            IsOpen = true;
+            Touch.Reset();
+            _seenRebuilds = MenuText.Rebuilds;
+            _refreshAt = Time.unscaledTime + 0.4f;
+            _refreshAt2 = Time.unscaledTime + 2f;
+            _root.SetActive(true);
+            _tab = -1;
+            Switch(tab);
+        }
+
         static void SettingsPress(string id)
         {
+            int tab = Array.IndexOf(SetTabs, id);
+            if (tab >= 0)
+            {
+                _setPage = tab;
+                _layoutUntil = 0f;
+                Mod.Ev("settings-tab", "tab=" + SetTabNames[tab].ToLowerInvariant());
+                _dirty = true;
+                return;
+            }
+            if (LookPress(id)) return;
             switch (id)
             {
                 case "set:handles": Prefs.Handles = !Prefs.Handles; break;
@@ -1117,6 +1177,51 @@ namespace BotCore.Client
             Prefs.Save();
             Mod.Ev("settings", "pad=" + id.Substring(4) + " " + Prefs.Line());
             Say(id == "set:reset" ? "Back to the defaults." : "Saved.", Good);
+        }
+
+        static bool LookPress(string id)
+        {
+            string what = id.Substring(4);
+            switch (id)
+            {
+                case "set:theme": Prefs.Theme = Look.Next(Look.Themes, Prefs.Theme); break;
+                case "set:accent": Prefs.Accent = Look.Next(Look.Accents, Prefs.Accent); break;
+                case "set:bright": Prefs.Bright = Look.Next(Look.Brightness, Prefs.Bright); break;
+                case "set:ink": Prefs.TabletInk = Look.Next(Look.Inks, Prefs.TabletInk); break;
+                case "set:lookreset": Prefs.LookDefaults(); break;
+                case "set:floor": Prefs.Floor = Look.Next(Look.Paints, Prefs.Floor); break;
+                case "set:walls": Prefs.Walls = Look.Next(Look.Paints, Prefs.Walls); break;
+                case "set:void": Prefs.VoidPaint = Look.Next(Look.Paints, Prefs.VoidPaint); break;
+                case "set:boards": Prefs.BoardSize = (Prefs.BoardSize + 1) % Look.BoardSizes.Length; break;
+                case "set:map": Prefs.MapSize = (Prefs.MapSize + 1) % Look.MapSizes.Length; break;
+                case "set:roomreset": Prefs.RoomDefaults(); break;
+                case "set:hidden":
+                    if (Prefs.Hidden.Count == 0)
+                    {
+                        Say("No board is hidden. Tap Move on a board, then Hide, to hide one.", Grey);
+                        return true;
+                    }
+                    Prefs.Hidden.Clear();
+                    break;
+                case "set:layout":
+                    {
+                        float now = Time.unscaledTime;
+                        if (now >= _layoutUntil)
+                        {
+                            _layoutUntil = now + 3f;
+                            Say("Tap again to put every board back on its wall.", Gold);
+                            _dirty = true;
+                            return true;
+                        }
+                        _layoutUntil = 0f;
+                        Prefs.Layout.Clear();
+                    }
+                    break;
+                default: return false;
+            }
+            Look.Changed(what);
+            Say(id.EndsWith("reset") ? "Back to the defaults." : "Saved.", Good);
+            return true;
         }
 
         static void Undo()
@@ -1554,7 +1659,12 @@ namespace BotCore.Client
             Active(_panelLeft, !typeTab && !setTab);
             Active(_panelRight, !typeTab && !setTab);
             Active(_panelWide, typeTab || setTab);
-            foreach (string n in SetPads) Show(Pads[n], setTab);
+            for (int pg = 0; pg < SetPages.Length; pg++) foreach (string n in SetPages[pg]) Show(Pads[n], setTab && pg == _setPage);
+            bool spawner = MayOpen("spawn"), mover = MayOpen("move");
+            Show(Pads["tab:prefab"], !setTab && spawner);
+            Show(Pads["tab:item"], !setTab && spawner);
+            Show(Pads["tab:move"], !setTab && mover);
+            foreach (string n in SetTabs) Show(Pads[n], setTab);
             Show(Pads["settings"], !typeTab);
             Pads["search"].Role = typeTab ? Plain : Field;
             Show(Pads["send"], typeTab);
@@ -1627,6 +1737,37 @@ namespace BotCore.Client
             _moveName.Visible(false);
             _detailInfo.Visible(false);
             foreach (Tile t in TileList) Show(t.Pad, false);
+            for (int i = 0; i < SetTabs.Length; i++)
+            {
+                Pad(SetTabs[i], SetTabNames[i], Ink);
+                Lit(SetTabs[i], i == _setPage);
+            }
+            if (_setPage == 1)
+            {
+                Set("set:theme", "Theme: " + Look.NameOf(Look.Themes, Look.ThemeNames, Prefs.Theme), false);
+                Set("set:accent", "Accent: " + Look.NameOf(Look.Accents, Look.AccentNames, Prefs.Accent), true);
+                Set("set:bright", "Panels: " + Look.NameOf(Look.Brightness, Look.BrightnessNames, Prefs.Bright).ToLowerInvariant(), false);
+                Set("set:ink", "Tablet text: " + Look.NameOf(Look.Inks, Look.InkNames, Prefs.TabletInk).ToLowerInvariant(), false);
+                Pad("set:lookreset", "Look back to the defaults", Ink);
+                Lit("set:lookreset", false);
+                if (_statusText.Length == 0) _status.Show("Tap to change. Your menus, boards and tablet text change at once.", Grey);
+                return;
+            }
+            if (_setPage == 2)
+            {
+                Set("set:floor", "Room floor: " + Look.NameOf(Look.Paints, Look.PaintNames, Prefs.Floor).ToLowerInvariant(), false);
+                Set("set:walls", "Room walls: " + Look.NameOf(Look.Paints, Look.PaintNames, Prefs.Walls).ToLowerInvariant(), false);
+                Set("set:void", "Sky around it: " + Look.NameOf(Look.Paints, Look.PaintNames, Prefs.VoidPaint).ToLowerInvariant(), false);
+                Set("set:boards", "Board size: " + Look.BoardScale.ToString("0.0", CultureInfo.InvariantCulture) + "x", false);
+                Set("set:map", "Map screen: " + Look.MapSizeNames[Mathf.Clamp(Prefs.MapSize, 0, Look.MapSizes.Length - 1)], false);
+                Set("set:hidden", Prefs.Hidden.Count > 0 ? "Show " + Prefs.Hidden.Count + " hidden board" + (Prefs.Hidden.Count == 1 ? "" : "s") : "No hidden boards", Prefs.Hidden.Count > 0);
+                bool armed = Time.unscaledTime < _layoutUntil;
+                Set("set:layout", armed ? "Tap again: reset the layout" : "Boards back on their walls" + (Prefs.Layout.Count > 0 ? " (" + Prefs.Layout.Count + " moved)" : ""), armed);
+                Pad("set:roomreset", "Room look back to the defaults", Ink);
+                Lit("set:roomreset", false);
+                if (_statusText.Length == 0) _status.Show("Move a board: tap Move on it, close your hand on it and carry it.", Grey);
+                return;
+            }
             Set("set:handles", "Grab handles: " + (Prefs.Handles ? "on" : "off"), Prefs.Handles);
             Set("set:buttons", "Move buttons: " + (Prefs.Compass ? "compass" : "where I look"), Prefs.Compass);
             Set("set:axes", "Handle axes: " + (Prefs.OwnAxes ? "its own" : "the world"), Prefs.OwnAxes);
@@ -1828,6 +1969,8 @@ namespace BotCore.Client
             if (verb == "handles") return Handles.Drive(arg ?? "");
             if (verb == "sky") return Sky.Drive(arg ?? "");
             if (verb == "prefs") return Prefs.Line();
+            if (verb == "look") return Look.Drive(arg ?? "");
+            if (verb == "mirror") return Mirror.Drive(arg ?? "");
             if (verb == "open")
             {
                 Request(arg);

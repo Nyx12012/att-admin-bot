@@ -325,6 +325,11 @@ function client18(env) {
   return Boolean(m) && (Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= 8));
 }
 
+function client19(env) {
+  const m = String(env.client || '').match(/^(\d+)\.(\d+)/);
+  return Boolean(m) && (Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= 9));
+}
+
 function roomRows(env) {
   if (!client18(env)) return [row('room', 'Control room', 'every page on big boards around you', { m: 'o' })];
   return [
@@ -337,6 +342,7 @@ async function sky(t, env, go) {
   const s = env.server;
   if (!env.staff) throw new UserError('The control room is for staff.');
   if (!client18(env)) throw new UserError('The control room needs BotCore.Client 1.8 or newer.');
+  if (env.room === false && go !== 'leave') throw new UserError('The room line in this server\'s tablet.txt does not let you into the control room.');
   if (!s.online) throw new UserError('The server is not connected.');
   if (!atLeast(s.botcore, 1, 7)) throw new UserError('The control room needs BotCore.Server 1.7 or newer on this server.');
   const room = t.bot.sky;
@@ -431,7 +437,8 @@ async function playerMap(t, env) {
   if (me) found.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
   const rows = [];
   let used = 0;
-  for (const p of found.slice(0, 16)) {
+  const at = found.length ? Math.min(env.at || 0, found.length - 1) : 0;
+  for (const p of found.slice(at, at + (client19(env) ? env.n : 16))) {
     const r = row('', p.name, `${p.x},${p.z},${p.hp}`);
     used += Buffer.byteLength(JSON.stringify(r)) + 1;
     if (used > 560) break;
@@ -444,7 +451,7 @@ async function playerMap(t, env) {
   if (fps) facts.push(`Server ${fps} fps`);
   if (mem && mem !== '0') facts.push(`${mem} MB used`);
   if (up) facts.push(`Up ${uptime(Number(up))}`);
-  return { ok: true, title: 'Map', status: facts.join(', '), rows };
+  return { ok: true, title: 'Map', status: facts.join(', '), rows, total: found.length, at };
 }
 
 async function freeze(t, env, name, on) {

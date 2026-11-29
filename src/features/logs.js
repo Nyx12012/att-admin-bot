@@ -8,6 +8,7 @@ const KINDS = {
   server: { label: 'Console connected and lost', on: true },
   bans: { label: 'Bans and ban kicks', on: true },
   plots: { label: 'Plot intruders and the plot tree', on: true },
+  room: { label: 'Control room guard: moves and kicks', on: true },
   cleanup: { label: 'Cleanup runs', on: true },
   shop: { label: 'Shop, sell and withdraw', on: true },
   alchemy: { label: 'Alchemy uses', on: true },

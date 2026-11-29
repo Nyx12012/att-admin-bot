@@ -7,23 +7,38 @@ namespace BotCore.Client
 {
     internal static class Sky
     {
-        const float Half = 8f, Thick = 0.4f, WallH = 3f, VoidSize = 60f, Arrive = 3f, Gone = 40f, Guard = 12f;
+        internal const float Half = 5f, WallH = 3.2f;
+        const float Thick = 0.4f, WallT = 0.3f, VoidSize = 60f, Arrive = 3f, Gone = 40f, Guard = 12f;
         const int Idle = 0, Planning = 1, Going = 2, In = 3, Leaving = 4;
-        static readonly Color FloorC = new Color(0.13f, 0.14f, 0.165f, 1f);
-        static readonly Color EdgeC = new Color(0.42f, 0.47f, 0.58f, 1f);
-        static readonly Color VoidC = new Color(0.05f, 0.062f, 0.095f, 1f);
 
         static GameObject _root;
         static Vector3 _spot, _seat;
         static int _state;
         static float _until, _guardAt;
-        static int _layer = -1;
+        static int _layer = -1, _wallLayer = -1;
         static SmoothLocomotion _legs;
         static bool _safeWas = true, _safeSet;
 
         internal static bool Inside
         {
             get { return _state == In || _state == Leaving; }
+        }
+
+        internal static Vector3 Spot
+        {
+            get { return _spot; }
+        }
+
+        internal static void Repaint()
+        {
+            if (_root == null) return;
+            foreach (MeshRenderer r in _root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string n = r.gameObject.name;
+                Color c = n == "Floor" ? Look.Floor : n == "Void" ? Look.Void : Look.Walls;
+                r.sharedMaterial = Paint(n, c, n == "Void");
+            }
+            Mod.Ev("sky-paint", "floor=" + Look.Rgb(Look.Floor) + " walls=" + Look.Rgb(Look.Walls) + " void=" + Look.Rgb(Look.Void));
         }
 
         internal static void Request()
@@ -228,7 +243,9 @@ namespace BotCore.Client
                 for (int i = 0; i < 32 && _layer < 0; i++) if ((mask & (1 << i)) != 0) _layer = i;
                 if (_layer < 0) _layer = 0;
             }
-            Mod.Ev("sky-layer", "layer=" + _layer + " name=" + Token(LayerMask.LayerToName(_layer)) + " mask=" + mask);
+            _wallLayer = LayerMask.NameToLayer("Wall");
+            if (_wallLayer < 0 || (mask != 0 && (mask & (1 << _wallLayer)) == 0)) _wallLayer = _layer;
+            Mod.Ev("sky-layer", "layer=" + _layer + " name=" + Token(LayerMask.LayerToName(_layer)) + " wall=" + _wallLayer + " mask=" + mask);
             return _layer;
         }
 
@@ -242,17 +259,14 @@ namespace BotCore.Client
                 int layer = Layer();
                 _root = new GameObject("BotCore Sky Room");
                 _root.transform.position = _spot;
-                Box("Floor", new Vector3(0f, -Thick / 2f, 0f), new Vector3(Half * 2f, Thick, Half * 2f), FloorC, true, true, layer);
+                Box("Floor", new Vector3(0f, -Thick / 2f, 0f), new Vector3(Half * 2f, Thick, Half * 2f), Look.Floor, true, true, layer);
                 for (int s = 0; s < 4; s++)
                 {
                     Vector3 dir = s == 0 ? Vector3.forward : s == 1 ? Vector3.back : s == 2 ? Vector3.right : Vector3.left;
-                    bool alongX = s < 2;
-                    Vector3 size = alongX ? new Vector3(Half * 2f, WallH, 0.3f) : new Vector3(0.3f, WallH, Half * 2f);
-                    Box("Wall " + s, dir * Half + Vector3.up * (WallH / 2f), size, EdgeC, false, true, layer);
-                    Vector3 edge = alongX ? new Vector3(Half * 2f, 0.04f, 0.08f) : new Vector3(0.08f, 0.04f, Half * 2f);
-                    Box("Edge " + s, dir * (Half - 0.06f) + Vector3.up * 0.02f, edge, EdgeC, true, false, layer);
+                    Vector3 size = s < 2 ? new Vector3(Half * 2f + WallT * 2f, WallH, WallT) : new Vector3(WallT, WallH, Half * 2f + WallT * 2f);
+                    Box("Wall " + s, dir * (Half + WallT / 2f) + Vector3.up * (WallH / 2f), size, Look.Walls, true, true, _wallLayer >= 0 ? _wallLayer : layer);
                 }
-                Box("Void", Vector3.up * (VoidSize / 2f - 10f), Vector3.one * VoidSize, VoidC, true, false, layer);
+                Box("Void", Vector3.up * (VoidSize / 2f - 10f), Vector3.one * VoidSize, Look.Void, true, false, layer);
                 Physics.SyncTransforms();
                 return true;
             }
@@ -284,12 +298,12 @@ namespace BotCore.Client
                 r.enabled = shown;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
-                r.sharedMaterial = Look(name, c, name == "Void");
+                r.sharedMaterial = Paint(name, c, name == "Void");
             }
             return g;
         }
 
-        static Material Look(string name, Color c, bool inner)
+        static Material Paint(string name, Color c, bool inner)
         {
             Material m = null;
             try

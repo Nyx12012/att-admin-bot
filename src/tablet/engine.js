@@ -165,6 +165,7 @@ class Tablet {
     if (route.area !== 'home' && !allowedPages.includes(route.area)) throw new UserError('Your role cannot use that page on this server.');
     const env = await this.env(server, player, allowedPages, roles, int(ask.at, 0, 100000, 0), int(ask.n, 1, 8, 3));
     env.client = str(data.client, 16);
+    env.room = typeof data.room === 'boolean' ? data.room : null;
     return this.shape(env, await this.route(env, route));
   }
 
@@ -187,7 +188,7 @@ class Tablet {
       return { ok: true, title: p.title, status: p.status, rows: all.slice(at, at + env.n), total: all.length, at, r: p.r };
     }
     const out = { ok: p.ok !== false, title: p.title, status: p.status, rows: p.rows || [], text: p.text || '' };
-    for (const k of ['pick', 'spot', 'seat']) if (p[k]) out[k] = p[k];
+    for (const k of ['pick', 'spot', 'seat', 'total', 'at']) if (p[k]) out[k] = p[k];
     return out;
   }
 
@@ -220,7 +221,8 @@ class Tablet {
       const [label, detail] = LABELS[a];
       rows.push(row(a, label, a === 'plots' && env.staff ? 'list, create, edit, delete' : detail));
     }
-    if (newer(env.client, 1, 8) && ['spawn', 'move', 'players'].some((a) => env.pages.includes(a))) rows.push(row('settings', 'Settings', 'moving, the menu and buttons', { m: 'o' }));
+    if (newer(env.client, 1, 9)) rows.push(row('settings', 'Settings', 'colours, the room, moving and buttons', { m: 'o' }));
+    else if (newer(env.client, 1, 8) && ['spawn', 'move', 'players'].some((a) => env.pages.includes(a))) rows.push(row('settings', 'Settings', 'moving, the menu and buttons', { m: 'o' }));
     return page(`${this.name()} Menu`, rows, { r: 'home', status: rows.length ? '' : 'Nothing here for you yet.' });
   }
 

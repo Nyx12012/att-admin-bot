@@ -209,6 +209,11 @@ To turn the tablet off for one player, use `/tablet block`, the Block tablet but
 page, or `blocked = name` in `tablet.txt`. `!name` on one page line keeps that player off that page
 only.
 
+The staff control room above the map is guarded by the server: the `room` line of `tablet.txt` (by
+default `owner, admin, moderator`) says who may be up there. `/tablet room` shows who is inside and
+the server's last moves and kicks, moves the room (`spot:`), sets the radius (`radius:`, 30 m by
+default) and turns the guard off or on (`guard:`). This needs BotCore.Server 1.8.
+
 If you used the tablet with 2.2, your `tablet.txt` keeps its old lines and the new pages use these
 defaults (2.4 adds `move = owner, admin` and an empty `blocked =` line). Its old `admin` line now
 means Players.

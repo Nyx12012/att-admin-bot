@@ -19,6 +19,8 @@ namespace BotCore.Client
         internal const uint Ask = 2;
         internal const uint Menu = 1;
         internal const uint Answer = 2;
+        internal const uint View = 3;
+        internal const uint Mirror = 3;
         internal const int MaxChars = 900;
 
         static ConnectionChannel _channel;
@@ -111,7 +113,7 @@ namespace BotCore.Client
     {
         internal string Name = "";
         internal int V;
-        internal bool Bot;
+        internal bool Bot, Mirror;
         internal List<string> Pages = new List<string>();
 
         internal string Title
@@ -153,6 +155,17 @@ namespace BotCore.Client
 
         internal static Menu Current;
 
+        internal static bool CanMirror
+        {
+            get { return _server != null && Current != null && Current.Mirror; }
+        }
+
+        internal static bool SendView(string json)
+        {
+            if (!CanMirror || json == null || json.Length > Wire.MaxChars) return false;
+            return Wire.Send(_server, Wire.View, json);
+        }
+
         internal static bool Busy
         {
             get
@@ -174,6 +187,7 @@ namespace BotCore.Client
             _staleAtConnect = PlayerController.Current;
             _connectedAt = Time.realtimeSinceStartup;
             lock (Gate) Inbox.Clear();
+            Mirror.Reset();
             Fail("The connection to the server changed.");
             c.SetHandler((MessageType)Wire.Type, Receive);
             c.Disconnected += OnDisconnected;
@@ -185,6 +199,7 @@ namespace BotCore.Client
             Mod.Ev("net-reset", "why=disconnected had=" + (Current != null ? 1 : 0));
             _server = null;
             Current = null;
+            Mirror.Reset();
         }
 
         static void Receive(Connection c, AltaStream s)
@@ -217,6 +232,7 @@ namespace BotCore.Client
             {
                 if (m.Key == Wire.Menu) OnMenu(m.Value);
                 else if (m.Key == Wire.Answer) OnAnswer(m.Value);
+                else if (m.Key == Wire.Mirror) Mirror.OnMirror(m.Value);
             }
             if (Current == null && _server != null && _hellos < 3 && now >= _nextHello && Spawned(now))
             {
@@ -247,6 +263,7 @@ namespace BotCore.Client
                 m.Name = Mod.Clean((string)o["name"] ?? "", 32);
                 m.Bot = (bool?)o["bot"] ?? false;
                 m.V = (int?)o["v"] ?? 1;
+                m.Mirror = ((int?)o["mirror"] ?? 0) == 1;
                 JArray pages = o["pages"] as JArray;
                 if (pages != null)
                     foreach (JToken p in pages)

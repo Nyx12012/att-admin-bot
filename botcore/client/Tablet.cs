@@ -13,8 +13,15 @@ namespace BotCore.Client
         const float RenderEvery = 0.25f;
         const string HousePage = "House Tablet Page";
 
-        static readonly Color BodyInk = new Color(0.87f, 0.94f, 1f);
-        static readonly Color HeadInk = new Color(1f, 0.86f, 0.6f);
+        static Color BodyInk
+        {
+            get { return Look.TabletBody; }
+        }
+
+        static Color HeadInk
+        {
+            get { return Look.TabletHead; }
+        }
         static readonly Color WarnInk = new Color(1f, 0.62f, 0.45f);
 
         sealed class Ui
@@ -449,6 +456,7 @@ namespace BotCore.Client
 
             PlaceBack(ui, root, arrowDonor, prevAt, nextAt, fixedRects, rowSize, ys, rowDonor);
 
+            Mirror.Measure(ui.Tablet, scr, ui.Title.transform.position, ui.Row[ui.RowCount - 1].transform.position, textW);
             ui.HomeTouch.Released += delegate { if ((object)session == (object)ui) homeQueued = true; };
             if (ui.ExtTouch != null) ui.ExtTouch.Released += delegate { if ((object)session == (object)ui) homeQueued = true; };
             Mod.Log.Msg("Bot page built on the tablet: " + ui.RowCount + " rows" + (ui.BackIsRow ? ", Back as the last row" : "") + ".");
@@ -561,6 +569,7 @@ namespace BotCore.Client
                 foreach (Row r in rows) Activate(r);
             }
 
+            Mirror.Showing(session != null && IsShowing(session));
             bool rendered = false;
             for (int i = 0; i < uis.Count; i++)
             {
@@ -719,6 +728,15 @@ namespace BotCore.Client
             if (flashing && ui.Status != null) status = flash;
             else if (flashing) title = flash;
             Text(ui, ui.Title, Mod.Clean(title, 28));
+            Color headWas;
+            if (!ui.Inks.TryGetValue(ui.Title, out headWas) || headWas != HeadInk)
+            {
+                ui.Inks[ui.Title] = HeadInk;
+                Kit.Ink(ui.Title, HeadInk);
+            }
+            string area = null;
+            for (int k = stack.Count - 1; k >= 0 && area == null; k--) area = stack[k].Area;
+            List<string[]> told = new List<string[]>();
             if (ui.Status != null) Text(ui, ui.Status, Mod.Clean(status, 60));
             if (ui.Footer != null) Text(ui, ui.Footer, pages > 1 ? "page " + (pageAt + 1) + " of " + pages : "");
 
@@ -732,6 +750,18 @@ namespace BotCore.Client
                     r = (i < per && at < rows.Count) ? rows[at] : null;
                 }
                 shown[i] = r;
+                if (r != null && r != BackRow)
+                {
+                    string tl, td = "";
+                    try { tl = r.Label(); }
+                    catch (Exception) { tl = r.Id; }
+                    if (r.Detail != null && !r.IsText)
+                    {
+                        try { td = r.Detail() ?? ""; }
+                        catch (Exception) { td = ""; }
+                    }
+                    told.Add(new string[] { tl ?? "", td, Mirror.RowArea(r, area ?? "") });
+                }
                 Button b = ui.Row[i];
                 TextRenderer line = ui.Line[i];
                 if (r == null)
@@ -768,6 +798,7 @@ namespace BotCore.Client
                 Active(b.gameObject, true);
                 RowText(ui, i, Mod.Clean(label, 30), string.IsNullOrEmpty(detail) ? null : Mod.Clean(detail, 40), r.Warn ? WarnInk : BodyInk);
             }
+            if ((object)ui == (object)session && (page.Remote == null || !page.Remote.Loading)) Mirror.Report(page.Key == "old" ? "" : area, title, status, told, pageAt);
             if (ui.Back != null) Active(ui.Back.gameObject, sub);
             Active(ui.Prev.gameObject, pages > 1 && pageAt > 0);
             Active(ui.Next.gameObject, pages > 1 && pageAt < pages - 1);

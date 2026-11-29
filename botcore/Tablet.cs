@@ -35,6 +35,9 @@ namespace BotCore
 
         [JsonProperty("client")]
         public string ClientVersion { get; set; }
+
+        [JsonProperty("room")]
+        public bool Room { get; set; }
     }
 
     public static class TabletWire
@@ -45,6 +48,8 @@ namespace BotCore
         public const uint Ask = 2;
         public const uint Menu = 1;
         public const uint Answer = 2;
+        public const uint View = 3;
+        public const uint Mirror = 3;
         public const int MaxChars = 900;
 
         static ConnectionChannel _channel;
@@ -134,17 +139,26 @@ namespace BotCore
         const float TimeoutSeconds = 30f;
         const float SweepSeconds = 2f;
         const float PingSeconds = 5f;
+        const float MirrorSeconds = 0.5f;
+        const float MirrorRange = 8f;
+        const string RoomRule = "room";
         static readonly TabletAsk Ping = new TabletAsk { Id = -1, Player = "", Pages = new string[0], Roles = new string[0], Ask = "", ClientVersion = "" };
 
         sealed class Client
         {
             public bool Hello;
             public bool Routes;
+            public bool Mirrors;
             public string Version = "";
             public string Sent;
             public int Waiting;
-            public float Tokens = 5f;
+            public float Tokens = 10f;
             public float TokensAt;
+            public JObject View;
+            public JObject Home;
+            public float ViewTokens = 4f;
+            public float ViewTokensAt;
+            public readonly Dictionary<Connection, string> Shown = new Dictionary<Connection, string>();
         }
 
         sealed class Pending
@@ -177,6 +191,9 @@ namespace BotCore
         static float _nextAttach;
         static float _nextSweep;
         static float _nextPing;
+        static float _nextMirror;
+        static string _selfTest;
+        static List<string> _selfRoles = new List<string>();
         static int _nextId = 1;
         static string _botName;
         static string _config;
@@ -194,6 +211,13 @@ namespace BotCore
             _log = log;
             try
             {
+                string dir = Path.Combine(userData, "BotCore");
+                Directory.CreateDirectory(dir);
+                _config = Path.Combine(dir, "tablet.txt");
+                if (!File.Exists(_config)) File.WriteAllText(_config, DefaultText());
+                LoadRules(true);
+                _getRoles = FindRoles();
+                if (_getRoles == null) log.Warning("TavernLib's roles API was not found, so only tablet pages set to everyone show and the control room guard stays off. Update TavernLib to 1.5.3 or newer.");
                 string detail;
                 if (!TabletWire.Wide(out detail))
                 {
@@ -201,13 +225,6 @@ namespace BotCore
                     return;
                 }
                 _event = new ConsoleEvent<TabletAsk>("BotCoreTablet");
-                string dir = Path.Combine(userData, "BotCore");
-                Directory.CreateDirectory(dir);
-                _config = Path.Combine(dir, "tablet.txt");
-                if (!File.Exists(_config)) File.WriteAllText(_config, DefaultText());
-                LoadRules(true);
-                _getRoles = FindRoles();
-                if (_getRoles == null) log.Warning("TavernLib's roles API was not found, so only tablet pages set to everyone show. Update TavernLib to 1.5.3 or newer.");
                 _on = true;
                 log.Msg("The in-game bot tablet is on (message " + TabletWire.Type + "). Who sees which page: " + _config);
             }
@@ -226,7 +243,10 @@ namespace BotCore
                 + "shop = everyone\r\nsell = everyone\r\nme = everyone\r\nplots = everyone\r\nactions = everyone\r\n"
                 + "# Put !name on a line to keep one player off that page. blocked = names or roles turns the tablet off for them.\r\n"
                 + "players = owner, admin, moderator\r\nspawn = owner\r\nmove = owner, admin\r\ncleanup = owner, admin, moderator\r\n"
-                + "server = owner, admin\r\ncommands = owner, admin\r\nblocked = \r\n";
+                + "server = owner, admin\r\ncommands = owner, admin\r\nblocked = \r\n"
+                + "# room: who may be in the control room above the map. The server moves anyone else out, then kicks.\r\n"
+                + "# With no room line the room follows the players line.\r\n"
+                + "room = owner, admin, moderator\r\n";
         }
 
         static Dictionary<string, List<string>> Defaults()
@@ -258,7 +278,7 @@ namespace BotCore
                 if (eq <= 0) continue;
                 string page = line.Substring(0, eq).Trim().ToLowerInvariant();
                 if (page == "admin") page = "players";
-                if (page != Blocked && Array.IndexOf(Order, page) < 0) continue;
+                if (page != Blocked && page != RoomRule && Array.IndexOf(Order, page) < 0) continue;
                 List<string> roles = new List<string>();
                 foreach (string part in line.Substring(eq + 1).Split(','))
                 {
@@ -325,6 +345,33 @@ namespace BotCore
             return false;
         }
 
+        public static bool MayEnter(string name, List<string> roles, Dictionary<string, List<string>> rules)
+        {
+            if (IsBlocked(name, roles, rules)) return false;
+            List<string> allowed;
+            if (!rules.TryGetValue(RoomRule, out allowed) && !rules.TryGetValue("players", out allowed)) return false;
+            string who = (name ?? "").Trim().ToLowerInvariant();
+            if (who.Length > 0 && allowed.Contains("!" + who)) return false;
+            if (allowed.Contains("everyone")) return true;
+            for (int i = 0; i < allowed.Count; i++) if (roles.Contains(allowed[i])) return true;
+            return false;
+        }
+
+        public static bool RolesReady
+        {
+            get { return _getRoles != null; }
+        }
+
+        public static bool MayEnter(Connection c)
+        {
+            if (Time.realtimeSinceStartup >= _nextSweep && !_on)
+            {
+                _nextSweep = Time.realtimeSinceStartup + SweepSeconds;
+                LoadRules(false);
+            }
+            return MayEnter(NameOf(c), RolesOf(c), _rules);
+        }
+
         public static List<string> PagesFor(string name, List<string> roles, Dictionary<string, List<string>> rules)
         {
             List<string> pages = new List<string>();
@@ -381,10 +428,19 @@ namespace BotCore
                 c.SetHandler((MessageType)TabletWire.Type, Receive);
                 c.Disconnected += Forget;
             }
-            foreach (Connection c in left) Clients.Remove(c);
+            foreach (Connection c in left)
+            {
+                Clients.Remove(c);
+                foreach (Client other in Clients.Values) other.Shown.Remove(c);
+            }
             foreach (Inbound m in inbound) Handle(m, now);
             foreach (KeyValuePair<int, string> r in replies) Deliver(r.Key, r.Value);
             Expire(now);
+            if (now >= _nextMirror)
+            {
+                _nextMirror = now + MirrorSeconds;
+                Mirror();
+            }
             if (now >= _nextPing)
             {
                 _nextPing = now + PingSeconds;
@@ -455,8 +511,18 @@ namespace BotCore
             {
                 cl.Hello = true;
                 cl.Routes = Newer(m.Payload, 1, 6);
+                cl.Mirrors = Newer(m.Payload, 1, 9);
                 cl.Version = CleanVersion(m.Payload);
                 SendMenu(m.Conn, cl, true);
+                return;
+            }
+            if (m.Kind == TabletWire.View && cl.Hello && cl.Mirrors)
+            {
+                cl.ViewTokens = Math.Min(4f, cl.ViewTokens + (now - cl.ViewTokensAt) * 2f);
+                cl.ViewTokensAt = now;
+                if (cl.ViewTokens < 1f) return;
+                cl.ViewTokens -= 1f;
+                TakeView(cl, m.Payload);
                 return;
             }
             if (m.Kind != TabletWire.Ask || !cl.Hello) return;
@@ -474,7 +540,7 @@ namespace BotCore
             if (route == null || route.Length > RouteMax) { Refuse(m.Conn, clientId, "That button is too long for the tablet."); return; }
             int cut = route.IndexOfAny(new char[] { '/', '?' });
             string page = (cut < 0 ? route : route.Substring(0, cut)).ToLowerInvariant();
-            cl.Tokens = Math.Min(5f, cl.Tokens + (now - cl.TokensAt) * 2f);
+            cl.Tokens = Math.Min(10f, cl.Tokens + (now - cl.TokensAt) * 3f);
             cl.TokensAt = now;
             if (cl.Tokens < 1f) { Refuse(m.Conn, clientId, "Slow down a little."); return; }
             cl.Tokens -= 1f;
@@ -489,7 +555,7 @@ namespace BotCore
             int id = _nextId++;
             Waiting[id] = new Pending { Conn = m.Conn, ClientId = clientId, Until = now + TimeoutSeconds };
             cl.Waiting = id;
-            TabletAsk ask = new TabletAsk { Id = id, Player = name, Pages = pages.ToArray(), Roles = roles.ToArray(), Ask = m.Payload, ClientVersion = cl.Version };
+            TabletAsk ask = new TabletAsk { Id = id, Player = name, Pages = pages.ToArray(), Roles = roles.ToArray(), Ask = m.Payload, ClientVersion = cl.Version, Room = MayEnter(name, roles, _rules) };
             _event.Invoke(delegate { return ask; });
         }
 
@@ -547,12 +613,192 @@ namespace BotCore
             JObject o = new JObject();
             List<string> pages = PagesFor(NameOf(c), RolesOf(c), _rules);
             if (cl.Routes) o["v"] = 2;
+            if (cl.Mirrors) o["mirror"] = 1;
             o["name"] = _botName ?? "";
             o["bot"] = _event != null && _event.HasListeners;
             o["pages"] = cl.Routes ? new JArray(pages.ToArray()) : new JArray(pages.Count > 0 ? new string[] { "shop" } : new string[0]);
             string text = o.ToString(Formatting.None);
             if (!force && text == cl.Sent) return;
             if (TabletWire.Send(c, TabletWire.Menu, text)) cl.Sent = text;
+        }
+
+        static string Cut(string s, int max)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (char ch in (s ?? ""))
+            {
+                if (sb.Length >= max) break;
+                if (!char.IsControl(ch)) sb.Append(ch);
+            }
+            return sb.ToString().Trim();
+        }
+
+        static string Field(JArray r, int i)
+        {
+            try { return r.Count > i && r[i] != null && r[i].Type != JTokenType.Null ? (string)r[i] : ""; }
+            catch (Exception) { return ""; }
+        }
+
+        static string Field(JObject o, string key)
+        {
+            try { return o[key] != null && o[key].Type != JTokenType.Null ? (string)o[key] : ""; }
+            catch (Exception) { return ""; }
+        }
+
+        static int IdOf(Connection c)
+        {
+            try { return c != null && c.UserInfo != null ? c.UserInfo.Identifier : 0; }
+            catch (Exception) { return 0; }
+        }
+
+        static void TakeView(Client cl, string payload)
+        {
+            JObject o;
+            try { o = JObject.Parse(payload); }
+            catch (Exception) { return; }
+            if (o["off"] != null)
+            {
+                cl.View = null;
+                return;
+            }
+            JObject v = new JObject();
+            string area = Cut(Field(o, "a"), 16).ToLowerInvariant();
+            if (area.Length == 0) area = "home";
+            v["a"] = area;
+            v["t"] = Cut(Field(o, "t"), 40);
+            v["s"] = Cut(Field(o, "s"), 60);
+            JArray rows = new JArray();
+            JArray src = o["r"] as JArray;
+            if (src != null)
+                foreach (JToken t in src)
+                {
+                    JArray r = t as JArray;
+                    if (r == null || rows.Count >= 8) continue;
+                    rows.Add(new JArray(Cut(Field(r, 0), 40), Cut(Field(r, 1), 40), Cut(Field(r, 2), 16).ToLowerInvariant()));
+                }
+            v["r"] = rows;
+            cl.View = v;
+            int page = 0;
+            try { page = o["p"] != null ? (int)o["p"] : 0; }
+            catch (Exception) { page = 0; }
+            if (area == "home" && page == 0) cl.Home = v;
+        }
+
+        public static string MirrorFor(JObject view, JObject home, List<string> pages, int ownerId, string ownerName, string botTitle)
+        {
+            JObject o = new JObject();
+            o["o"] = ownerId;
+            o["n"] = ownerName ?? "";
+            string area = view != null ? Field(view, "a") : "home";
+            if (area == "me")
+            {
+                o["a"] = "me";
+                o["t"] = "Me";
+                o["s"] = "A personal page";
+                o["r"] = new JArray();
+                return o.ToString(Formatting.None);
+            }
+            JObject src = view;
+            if (area != "home" && !pages.Contains(area))
+            {
+                src = home;
+                area = "home";
+            }
+            o["a"] = area;
+            JArray rows = new JArray();
+            if (src == null)
+            {
+                o["t"] = botTitle;
+                o["s"] = "";
+            }
+            else
+            {
+                o["t"] = Field(src, "t");
+                o["s"] = Field(src, "s");
+                JArray list = src["r"] as JArray;
+                if (list != null)
+                    foreach (JToken t in list)
+                    {
+                        JArray r = t as JArray;
+                        if (r == null) continue;
+                        string ra = Field(r, 2);
+                        if (ra.Length == 0 || pages.Contains(ra) || (ra == "staff" && pages.Contains("players"))) rows.Add(new JArray(Field(r, 0), Field(r, 1)));
+                    }
+            }
+            o["r"] = rows;
+            return o.ToString(Formatting.None);
+        }
+
+        static void Mirror()
+        {
+            Dictionary<Connection, Vector3> at = new Dictionary<Connection, Vector3>();
+            foreach (object entry in Player.AllPlayers)
+            {
+                Player p = entry as Player;
+                if (p == null) continue;
+                try
+                {
+                    Connection c = p.ConnectionToRemotePlayer;
+                    PlayerController pc = p.PlayerController;
+                    if (c != null && pc != null) at[c] = pc.transform.position;
+                }
+                catch (Exception) { }
+            }
+            string title = (_botName ?? "").Length > 0 ? _botName + " Menu" : "Bot Menu";
+            foreach (KeyValuePair<Connection, Client> ov in Clients)
+            {
+                Client o = ov.Value;
+                if (!o.Mirrors) continue;
+                foreach (KeyValuePair<Connection, Client> vv in Clients)
+                {
+                    Client v = vv.Value;
+                    if (!v.Hello || !v.Mirrors) continue;
+                    bool self = ReferenceEquals(ov.Key, vv.Key);
+                    if (self && (_selfTest == null || _selfTest != (NameOf(ov.Key) ?? "").Trim().ToLowerInvariant())) continue;
+                    string text = null;
+                    Vector3 a, b;
+                    if (o.View != null && at.TryGetValue(ov.Key, out a) && at.TryGetValue(vv.Key, out b) && (self || (a - b).sqrMagnitude <= MirrorRange * MirrorRange))
+                    {
+                        string vname = NameOf(vv.Key);
+                        List<string> vroles = self ? _selfRoles : RolesOf(vv.Key);
+                        List<string> pages = PagesFor(self ? "" : vname, vroles, _rules);
+                        text = MirrorFor(o.View, o.Home, pages, IdOf(ov.Key), NameOf(ov.Key), title);
+                        if (self) text = text.Substring(0, text.Length - 1) + ",\"self\":1}";
+                    }
+                    string had;
+                    o.Shown.TryGetValue(vv.Key, out had);
+                    if (text == had) continue;
+                    if (text == null)
+                    {
+                        JObject off = new JObject();
+                        off["o"] = IdOf(ov.Key);
+                        off["off"] = 1;
+                        if (self) off["self"] = 1;
+                        if (TabletWire.Send(vv.Key, TabletWire.Mirror, off.ToString(Formatting.None))) o.Shown.Remove(vv.Key);
+                    }
+                    else if (text.Length <= TabletWire.MaxChars && TabletWire.Send(vv.Key, TabletWire.Mirror, text)) o.Shown[vv.Key] = text;
+                }
+            }
+        }
+
+        public static string MirrorSelf(string name, string roles)
+        {
+            if (!_on) return "error tablet off";
+            string who = (name ?? "").Trim().ToLowerInvariant();
+            if (who == "off" || who.Length == 0)
+            {
+                _selfTest = null;
+                return "mirror self off";
+            }
+            List<string> list = new List<string>();
+            foreach (string part in (roles ?? "").Split(','))
+            {
+                string r = part.Trim().ToLowerInvariant();
+                if (r.Length > 0 && r != "-" && !list.Contains(r)) list.Add(r);
+            }
+            _selfRoles = list;
+            _selfTest = who;
+            return "mirror self " + who + " as " + (list.Count > 0 ? string.Join(",", list.ToArray()) : "-") + ", pages " + string.Join(",", PagesFor("", list, _rules).ToArray());
         }
 
         static string CleanVersion(string v)
@@ -681,7 +927,9 @@ namespace BotCore
                 List<string> roles = RolesOf(kv.Key);
                 string who = NameOf(kv.Key);
                 lines.Add((who ?? "?") + ": client " + (kv.Value.Version.Length > 0 ? kv.Value.Version : "-") + ", roles " + (roles.Count > 0 ? string.Join(",", roles.ToArray()) : "-")
-                    + (IsBlocked(who, roles, _rules) ? ", blocked" : ", pages " + string.Join(",", PagesFor(who, roles, _rules).ToArray())));
+                    + (IsBlocked(who, roles, _rules) ? ", blocked" : ", pages " + string.Join(",", PagesFor(who, roles, _rules).ToArray()))
+                    + ", room " + (MayEnter(who, roles, _rules) ? "yes" : "no")
+                    + (kv.Value.View != null ? ", showing " + Field(kv.Value.View, "a") + " to " + kv.Value.Shown.Count : ""));
             }
             return string.Join("\n", lines.ToArray());
         }
@@ -732,6 +980,12 @@ namespace BotCore
             public static string BlockedList()
             {
                 return TabletHost.BlockedText();
+            }
+
+            [Command("mirror", "Test: show a player their own tablet page as a viewer with these roles sees it (comma list, - for none). Name off stops")]
+            public static string Mirror(string name, string roles = "-")
+            {
+                return TabletHost.MirrorSelf(name, roles);
             }
         }
     }

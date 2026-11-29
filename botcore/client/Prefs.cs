@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -11,6 +12,10 @@ namespace BotCore.Client
         internal static bool Handles = true, Compass = true, OwnAxes, Snap, Pinned, Buzz = true, FistPress;
         internal static float Step = 0.5f, Angle = 45f;
         internal static string Room = "";
+        internal static string Theme = "night", Accent = "gold", Bright = "normal", TabletInk = "ice", Floor = "navy", Walls = "navy", VoidPaint = "navy";
+        internal static int BoardSize = 1, MapSize = 1;
+        internal static readonly List<string> Hidden = new List<string>();
+        internal static readonly Dictionary<string, string> Layout = new Dictionary<string, string>();
         static bool _loaded;
 
         static string FilePath
@@ -25,7 +30,11 @@ namespace BotCore.Client
             try
             {
                 string path = FilePath;
-                if (!File.Exists(path)) return;
+                if (!File.Exists(path))
+                {
+                    Look.Apply();
+                    return;
+                }
                 foreach (string raw in File.ReadAllLines(path))
                 {
                     int eq = raw.IndexOf('=');
@@ -35,6 +44,7 @@ namespace BotCore.Client
                 Mod.Ev("settings-load", Line());
             }
             catch (Exception e) { Mod.Warn("prefs", "The settings file could not be read, defaults are used: " + e.Message); }
+            Look.Apply();
         }
 
         static void Set(string key, string v)
@@ -50,6 +60,34 @@ namespace BotCore.Client
                 case "buzz": Buzz = v != "off"; break;
                 case "fist presses": FistPress = v == "yes"; break;
                 case "room": Room = v; break;
+                case "theme": Theme = v; break;
+                case "accent": Accent = v; break;
+                case "brightness": Bright = v; break;
+                case "tablet text": TabletInk = v; break;
+                case "floor": Floor = v; break;
+                case "walls": Walls = v; break;
+                case "void": VoidPaint = v; break;
+                case "board size":
+                    if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f))
+                        for (int i = 0; i < Look.BoardSizes.Length; i++) if (Math.Abs(Look.BoardSizes[i] - f) < 0.01f) BoardSize = i;
+                    break;
+                case "map screen":
+                    {
+                        int i = Array.IndexOf(Look.MapSizeNames, v);
+                        if (i >= 0) MapSize = i;
+                    }
+                    break;
+                case "hidden boards":
+                    Hidden.Clear();
+                    foreach (string part in v.Split(','))
+                    {
+                        string a = part.Trim();
+                        if (a.Length > 0 && a.Length <= 16 && !Hidden.Contains(a)) Hidden.Add(a);
+                    }
+                    break;
+                default:
+                    if (key.StartsWith("board ") && key.Length > 6 && key.Length <= 22) Layout[key.Substring(6).Trim()] = v;
+                    break;
                 case "step":
                     if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f) && f >= 0.005f && f <= 10f) Step = f;
                     break;
@@ -77,6 +115,17 @@ namespace BotCore.Client
                 b.Append("step = ").Append(Step.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
                 b.Append("angle = ").Append(Angle.ToString("0.#", CultureInfo.InvariantCulture)).Append('\n');
                 if (Room.Length > 0) b.Append("room = ").Append(Room).Append('\n');
+                b.Append("theme = ").Append(Theme).Append('\n');
+                b.Append("accent = ").Append(Accent).Append('\n');
+                b.Append("brightness = ").Append(Bright).Append('\n');
+                b.Append("tablet text = ").Append(TabletInk).Append('\n');
+                b.Append("floor = ").Append(Floor).Append('\n');
+                b.Append("walls = ").Append(Walls).Append('\n');
+                b.Append("void = ").Append(VoidPaint).Append('\n');
+                b.Append("board size = ").Append(Look.BoardSizes[Math.Max(0, Math.Min(BoardSize, Look.BoardSizes.Length - 1))].ToString("0.0", CultureInfo.InvariantCulture)).Append('\n');
+                b.Append("map screen = ").Append(Look.MapSizeNames[Math.Max(0, Math.Min(MapSize, Look.MapSizeNames.Length - 1))]).Append('\n');
+                if (Hidden.Count > 0) b.Append("hidden boards = ").Append(string.Join(", ", Hidden.ToArray())).Append('\n');
+                foreach (KeyValuePair<string, string> kv in Layout) b.Append("board ").Append(kv.Key).Append(" = ").Append(kv.Value).Append('\n');
                 string tmp = path + ".tmp";
                 File.WriteAllText(tmp, b.ToString());
                 if (File.Exists(path)) File.Delete(path);
@@ -96,6 +145,23 @@ namespace BotCore.Client
             FistPress = false;
             Step = 0.5f;
             Angle = 45f;
+        }
+
+        internal static void LookDefaults()
+        {
+            Theme = "night";
+            Accent = "gold";
+            Bright = "normal";
+            TabletInk = "ice";
+        }
+
+        internal static void RoomDefaults()
+        {
+            Floor = "navy";
+            Walls = "navy";
+            VoidPaint = "navy";
+            BoardSize = 1;
+            MapSize = 1;
         }
 
         internal static string Line()

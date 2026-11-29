@@ -12,20 +12,30 @@ namespace BotCore.Client
     internal static class Room
     {
         const float W = BigMenu.W, H = BigMenu.H;
-        const float Radius = 1.25f, Lower = 0.2f, Tilt = 8f, Leave = 3.5f, MapEvery = 4f, Scale = 1.4f;
-        const int Per = 7, Dots = 16, BackMost = 12;
+        const float Radius = 1.25f, Lower = 0.2f, Tilt = 8f, Leave = 3.5f, MapEvery = 4f, RingScale = 1.4f;
+        const float WallGap = 0.35f, WallOff = 0.06f, BoardY = 1.35f, MapY0 = 1.5f, Snap = 0.4f, ArrangeFor = 20f;
+        const float OpenBelow = 0.35f, CloseAbove = 0.6f;
+        const int Per = 7, Dots = 16, BackMost = 12, ListRows = 6;
         const float TextZ = -0.009f, PictureZ = -0.008f, ShineZ = -0.0075f, FaceZ = -0.007f, FrameZ = -0.006f, ShadowZ = -0.005f, PanelZ = -0.003f;
         const float Sink = 0.003f, Edge = 0.002f, Drop = 0.0045f, ShineH = 0.0035f;
         const float HeadY = 0.272f, BodyTop = 0.236f, RowTop = 0.19f, RowPitch = 0.056f, RowH = 0.046f, PagerY = -0.2f, StatusY = -0.272f;
-        const float MapX = -0.19f, MapY = -0.02f, MapSide = 0.44f, SideX = 0.25f, DotSize = 0.022f;
+        const float MapX = -0.19f, MapY = -0.02f, MapSide = 0.44f, SideX = 0.25f, SideW = 0.4f, DotSize = 0.022f;
+        const float ListTop = 0.1f, ListPitch = 0.048f, ListH = 0.04f, ListHeadY = 0.148f, ListPagerY = -0.19f;
         const float PadText = 0.018f, SmallText = 0.0135f, TitleText = 0.03f, StatusText = 0.016f;
-        static readonly string[] Slots = new string[] { "players", "map", "cleanup", "commands", "spawn", "server" };
-        static readonly string[] SlotTitles = new string[] { "Players", "Map", "Cleanup", "Commands", "Spawn", "Server" };
+        static readonly string[] RingAreas = new string[] { "players", "map", "cleanup", "commands", "spawn", "server" };
+        static readonly string[][] WallAreas = new string[][]
+        {
+            new string[] { "map" },
+            new string[] { "players", "cleanup", "server" },
+            new string[] { "commands", "actions", "plots" },
+            new string[] { "spawn", "shop", "sell" },
+        };
+        static readonly Vector3[] WallDirs = new Vector3[] { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
         static readonly float[] Ranges = new float[] { 0f, 1000f, 200f, 50f };
         static readonly string[] RangeNames = new string[] { "Whole", "1 km", "200 m", "50 m" };
-        static readonly Color MapBg = new Color(0.035f, 0.04f, 0.05f, 1f);
         static readonly Color MapTint = new Color(0.62f, 0.62f, 0.62f, 1f);
         static readonly Color GridC = new Color(0.12f, 0.13f, 0.16f, 1f);
+        static readonly Color MapBg = new Color(0.035f, 0.04f, 0.05f, 1f);
 
         sealed class Line
         {
@@ -51,7 +61,8 @@ namespace BotCore.Client
         sealed class Board
         {
             internal string Area = "", Name = "";
-            internal int Slot;
+            internal int Slot, Wall = -1;
+            internal float Scale = RingScale;
             internal GameObject Root;
             internal Transform Staging, Picture, YouMark;
             internal Mesh PictureMesh;
@@ -60,15 +71,16 @@ namespace BotCore.Client
             internal readonly List<MenuPad> Pads = new List<MenuPad>();
             internal readonly Dictionary<string, MenuPad> ById = new Dictionary<string, MenuPad>();
             internal readonly List<MenuLabel> Labels = new List<MenuLabel>();
-            internal MenuLabel Title, Status, PageText, You, North, Scale;
-            internal readonly MenuLabel[] Names = new MenuLabel[Per], Details = new MenuLabel[Per], Facts = new MenuLabel[5];
+            internal MenuLabel Title, Status, PageText, You, North, ScaleText, ListHead;
+            internal readonly MenuLabel[] Names = new MenuLabel[Per], Details = new MenuLabel[Per];
             internal readonly MenuLabel[] DotNames = new MenuLabel[Dots];
             internal View Now;
             internal readonly List<View> Back = new List<View>();
             internal bool Loading, Dirty;
             internal int Gen;
-            internal string Armed, Flash, LastDown, Note = "";
-            internal float ArmedUntil, FlashUntil, NoteUntil;
+            internal string Armed, Flash, LastDown, Note = "", RetryRoute;
+            internal float ArmedUntil, FlashUntil, NoteUntil, RetryAt;
+            internal int RetryAtRow, RetryHow, Retries;
             internal Color NoteColour = Color.white;
         }
 
@@ -79,12 +91,22 @@ namespace BotCore.Client
         static readonly float[] Xs = new float[2], Ys = new float[2], Zs = new float[2];
         static Vector3 _centre;
         static Quaternion _facing = Quaternion.identity;
-        static int _range = 2, _seenRebuilds, _mapGen;
+        static int _range = 2, _seenRebuilds, _mapGen, _setAt, _setTotal, _listPage;
         static float _mapAt, _mapDrawAt, _refreshAt, _refreshAt2;
         static bool _mapLoading, _mapTried, _rangeSet;
         static Texture _mapTex;
         static Material _mapMat;
         static Vector2 _mapMin, _mapMax;
+        static List<int> _filter;
+        static string _ring;
+        static float _ringUntil;
+        static Board _arr;
+        static float _arrUntil;
+        static int _dragHand = -1;
+        static bool _dragVirtual;
+        static Vector3 _dragOff;
+        const string Slow = "Slow down a little.";
+        static readonly bool[] Closed = new bool[2];
 
         static bool HasMap
         {
@@ -94,6 +116,15 @@ namespace BotCore.Client
 
         internal static void Request()
         {
+            _want = true;
+        }
+
+        internal static void Repaint()
+        {
+            if (!IsOpen) return;
+            bool sky = SkyMode;
+            Shut("repaint");
+            SkyMode = sky;
             _want = true;
         }
 
@@ -114,7 +145,7 @@ namespace BotCore.Client
             }
             Vector3 flat = pc.Head.position - _centre;
             flat.y = 0f;
-            if (!SkyMode && flat.sqrMagnitude > Leave * Leave)
+            if (!SkyMode && flat.sqrMagnitude > Leave * Leave && _arr == null)
             {
                 Shut("walked away");
                 return;
@@ -122,8 +153,14 @@ namespace BotCore.Client
             float now = Time.unscaledTime;
             Fingers(pc, now);
             if (!IsOpen) return;
+            Carry(pc, now);
             Board map = Find("map");
             if (map != null && !_mapLoading && now >= _mapAt) FetchMap();
+            if (_ring != null && now >= _ringUntil)
+            {
+                _ring = null;
+                if (map != null) map.Dirty = true;
+            }
             foreach (Board b in Boards)
             {
                 Settle(b);
@@ -142,6 +179,12 @@ namespace BotCore.Client
                     b.NoteUntil = 0f;
                     b.Note = "";
                     b.Dirty = true;
+                }
+                if (b.RetryRoute != null && now >= b.RetryAt)
+                {
+                    string route = b.RetryRoute;
+                    b.RetryRoute = null;
+                    Fetch(b, route, b.RetryAtRow, b.RetryHow, b.Retries);
                 }
                 if (b.Area == "map" && now >= _mapDrawAt)
                 {
@@ -186,6 +229,7 @@ namespace BotCore.Client
                 Mod.Ev("room-refused", "why=no-tablet-text");
                 return;
             }
+            Prefs.Load();
             MenuText.Hook();
             if (!MenuText.Measured) MenuText.Measure(donor);
             Aim(pc);
@@ -204,6 +248,11 @@ namespace BotCore.Client
                 Mod.Say("The control room could not be built here, see the log.");
                 return;
             }
+            if (Boards.Count == 0)
+            {
+                Mod.Say("Every board is hidden. Settings, Room: Show hidden boards.");
+                return;
+            }
             IsOpen = true;
             Place();
             foreach (Board b in Boards) b.Root.SetActive(true);
@@ -212,13 +261,15 @@ namespace BotCore.Client
             _refreshAt2 = Time.unscaledTime + 2f;
             _mapAt = 0f;
             _mapLoading = false;
+            _filter = null;
             StringBuilder names = new StringBuilder();
             foreach (Board b in Boards)
             {
                 names.Append(names.Length == 0 ? "" : ",").Append(b.Area);
                 if (b.Area != "map") Fetch(b, b.Area, 0, 0);
             }
-            Mod.Ev("room-open", "boards=" + names);
+            Mod.Ev("room-open", "boards=" + names + " mode=" + (SkyMode ? "walls" : "ring") + " scale=" + Look.BoardScale.ToString("0.0", CultureInfo.InvariantCulture)
+                + " map=" + (SkyMode ? Look.MapScale : Look.BoardScale).ToString("0.0", CultureInfo.InvariantCulture) + " moved=" + Prefs.Layout.Count + " hidden=" + Prefs.Hidden.Count);
         }
 
         static void Aim(PlayerController pc)
@@ -232,12 +283,72 @@ namespace BotCore.Client
 
         static void Place()
         {
+            if (SkyMode)
+            {
+                PlaceWalls();
+                return;
+            }
+            float r = Radius * Look.BoardScale / RingScale;
             foreach (Board b in Boards)
             {
                 Quaternion yaw = _facing * Quaternion.Euler(0f, 60f * b.Slot, 0f);
-                b.Root.transform.position = _centre + yaw * Vector3.forward * Radius + Vector3.down * Lower;
+                b.Root.transform.position = _centre + yaw * Vector3.forward * r + Vector3.down * Lower;
                 b.Root.transform.rotation = yaw * Quaternion.Euler(Tilt, 0f, 0f);
             }
+        }
+
+        static void PlaceWalls()
+        {
+            Vector3 spot = Sky.Spot;
+            float half = Sky.Half - WallOff;
+            for (int w = 0; w < WallAreas.Length; w++)
+            {
+                List<Board> on = new List<Board>();
+                foreach (string a in WallAreas[w])
+                {
+                    Board b = Find(a);
+                    if (b != null) on.Add(b);
+                }
+                float total = 0f;
+                foreach (Board b in on) total += W * b.Scale;
+                total += WallGap * Math.Max(0, on.Count - 1);
+                float x = -total / 2f;
+                Quaternion rot = Quaternion.LookRotation(WallDirs[w], Vector3.up);
+                foreach (Board b in on)
+                {
+                    float bw = W * b.Scale;
+                    float along = x + bw / 2f;
+                    x += bw + WallGap;
+                    float y = b.Area == "map" ? Mathf.Max(MapY0, H * b.Scale / 2f + 0.35f) : BoardY;
+                    b.Wall = w;
+                    b.Root.transform.rotation = rot;
+                    b.Root.transform.position = spot + Vector3.up * y + WallDirs[w] * half + rot * new Vector3(along, 0f, 0f);
+                    Vector3 off;
+                    float yaw;
+                    if (Saved(b.Area, out off, out yaw))
+                    {
+                        b.Wall = -1;
+                        b.Root.transform.position = spot + off;
+                        b.Root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    }
+                }
+            }
+        }
+
+        static bool Saved(string area, out Vector3 off, out float yaw)
+        {
+            off = Vector3.zero;
+            yaw = 0f;
+            string v;
+            if (!Prefs.Layout.TryGetValue(area, out v)) return false;
+            string[] p = v.Split(',');
+            float x, y, z, a;
+            if (p.Length != 4 || !float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)
+                || !float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z) || !float.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out a)) return false;
+            if (Mathf.Abs(x) > 20f || Mathf.Abs(z) > 20f || y < -2f || y > 8f) return false;
+            off = new Vector3(x, y, z);
+            yaw = a;
+            return true;
         }
 
         static void Recentre()
@@ -258,6 +369,8 @@ namespace BotCore.Client
         {
             bool was = IsOpen;
             IsOpen = false;
+            _arr = null;
+            _dragHand = -1;
             Clear();
             if (was) Mod.Ev("room-close", "why=" + why.Replace(' ', '-'));
         }
@@ -272,6 +385,7 @@ namespace BotCore.Client
             Boards.Clear();
             DotList.Clear();
             _health = "";
+            _filter = null;
         }
 
         static Board Find(string area)
@@ -280,20 +394,43 @@ namespace BotCore.Client
             return null;
         }
 
-        static void Build(TextRenderer donor, Menu m)
+        static string TitleOf(string area)
         {
-            Clear();
-            for (int i = 0; i < Slots.Length; i++)
+            switch (area)
             {
-                string area = Slots[i];
-                if (!m.Pages.Contains(area == "map" ? "players" : area)) continue;
-                Boards.Add(area == "map" ? MapBoard(donor, i) : PageBoard(donor, area, i));
+                case "players": return "Players";
+                case "map": return "Map";
+                case "cleanup": return "Cleanup";
+                case "commands": return "Commands";
+                case "spawn": return "Spawn";
+                case "server": return "Server";
+                case "actions": return "Actions";
+                case "plots": return "Plots";
+                case "shop": return "Shop";
+                case "sell": return "Sell";
+                default: return area;
             }
         }
 
-        static Board Frame(TextRenderer donor, string area, int slot)
+        static void Build(TextRenderer donor, Menu m)
         {
-            Board b = new Board { Area = area, Slot = slot, Name = SlotTitles[slot] };
+            Clear();
+            List<string> areas = new List<string>();
+            if (SkyMode) foreach (string[] wall in WallAreas) areas.AddRange(wall);
+            else areas.AddRange(RingAreas);
+            for (int i = 0; i < areas.Count; i++)
+            {
+                string area = areas[i];
+                if (!m.Pages.Contains(area == "map" ? "players" : area) || Prefs.Hidden.Contains(area)) continue;
+                int slot = SkyMode ? i : Array.IndexOf(RingAreas, area);
+                float scale = area == "map" && SkyMode ? Look.MapScale : Look.BoardScale;
+                Boards.Add(area == "map" ? MapBoard(donor, slot, scale) : PageBoard(donor, area, slot, scale));
+            }
+        }
+
+        static Board Frame(TextRenderer donor, string area, int slot, float scale)
+        {
+            Board b = new Board { Area = area, Slot = slot, Name = TitleOf(area), Scale = scale };
             b.Root = new GameObject("BotCore Room " + area);
             b.Root.SetActive(false);
             GameObject st = new GameObject("staging");
@@ -309,18 +446,19 @@ namespace BotCore.Client
             Panel(r, "Panel Body", 0f, (BodyTop + PagerY - 0.03f) / 2f, W - 0.02f, BodyTop - PagerY + 0.03f, BigMenu.PanelBg);
             b.Title = Label(b, donor, "Title", TextAlignment.Left);
             b.Status = Label(b, donor, "Status", TextAlignment.Left);
-            AddPad(b, donor, "back", 0.17f, HeadY, 0.1f, 0.04f);
-            AddPad(b, donor, "home", 0.28f, HeadY, 0.1f, 0.04f);
+            AddPad(b, donor, "back", 0.06f, HeadY, 0.1f, 0.04f);
+            AddPad(b, donor, "home", 0.17f, HeadY, 0.1f, 0.04f);
+            AddPad(b, donor, "move", 0.28f, HeadY, 0.1f, 0.04f);
             AddPad(b, donor, "close", 0.39f, HeadY, 0.1f, 0.04f).Role = BigMenu.Danger;
             MenuText.Put(b.Title, -0.432f, HeadY, TextZ, TitleText);
             MenuText.Put(b.Status, -0.44f, StatusY, TextZ, StatusText);
-            r.localScale = Vector3.one * Scale;
+            r.localScale = Vector3.one * scale;
             return b;
         }
 
-        static Board PageBoard(TextRenderer donor, string area, int slot)
+        static Board PageBoard(TextRenderer donor, string area, int slot, float scale)
         {
-            Board b = Frame(donor, area, slot);
+            Board b = Frame(donor, area, slot, scale);
             for (int i = 0; i < Per; i++)
             {
                 float y = RowTop - i * RowPitch;
@@ -339,9 +477,9 @@ namespace BotCore.Client
             return b;
         }
 
-        static Board MapBoard(TextRenderer donor, int slot)
+        static Board MapBoard(TextRenderer donor, int slot, float scale)
         {
-            Board b = Frame(donor, "map", slot);
+            Board b = Frame(donor, "map", slot, scale);
             Transform r = b.Root.transform;
             if (HasMap)
             {
@@ -375,17 +513,30 @@ namespace BotCore.Client
             if (you != null) b.YouMark = MenuPaint.Quad(r, "You", you, 0.016f, 0.016f, new Vector3(MapX, MapY, PictureZ));
             b.You = Label(b, donor, "You Name", TextAlignment.Left);
             b.North = Label(b, donor, "North", TextAlignment.Center);
-            b.Scale = Label(b, donor, "Scale", TextAlignment.Left);
+            b.ScaleText = Label(b, donor, "Scale", TextAlignment.Left);
             MenuText.Put(b.You, MapX + 0.014f, MapY - 0.016f, TextZ, SmallText);
             MenuText.Put(b.North, MapX, MapY + MapSide / 2f - 0.016f, TextZ, StatusText);
-            MenuText.Put(b.Scale, MapX - MapSide / 2f + 0.01f, MapY - MapSide / 2f + 0.014f, TextZ, SmallText);
-            for (int i = 0; i < Ranges.Length; i++) AddPad(b, donor, "range:" + i, SideX + (i - 1.5f) * 0.085f, 0.19f, 0.078f, 0.04f).Role = BigMenu.TabRole;
+            MenuText.Put(b.ScaleText, MapX - MapSide / 2f + 0.01f, MapY - MapSide / 2f + 0.014f, TextZ, SmallText);
+            for (int i = 0; i < Ranges.Length; i++) AddPad(b, donor, "range:" + i, SideX + (i - 1.5f) * 0.1f, 0.19f, 0.092f, 0.04f).Role = BigMenu.TabRole;
             if (!HasMap) Show(b.ById["range:0"], false);
-            for (int i = 0; i < b.Facts.Length; i++)
+            b.ListHead = Label(b, donor, "List Head", TextAlignment.Left);
+            MenuText.Put(b.ListHead, SideX - SideW / 2f + 0.005f, ListHeadY, TextZ, SmallText);
+            AddPad(b, donor, "all", SideX + SideW / 2f - 0.04f, ListHeadY, 0.08f, 0.032f);
+            for (int i = 0; i < ListRows; i++)
             {
-                b.Facts[i] = Label(b, donor, "Fact " + i, TextAlignment.Left);
-                MenuText.Put(b.Facts[i], SideX - 0.12f, 0.12f - i * 0.05f, TextZ, i == 0 ? PadText : StatusText);
+                float y = ListTop - i * ListPitch;
+                MenuPad p = AddPad(b, donor, "row:" + i, SideX, y, SideW, ListH);
+                p.Role = BigMenu.TileCard;
+                p.Label.Visible(false);
+                b.Names[i] = Label(b, donor, "Name " + i, TextAlignment.Left);
+                b.Details[i] = Label(b, donor, "Detail " + i, TextAlignment.Right);
+                MenuText.Put(b.Names[i], SideX - SideW / 2f + 0.012f, y, TextZ, PadText);
+                MenuText.Put(b.Details[i], SideX + SideW / 2f - 0.012f, y, TextZ, SmallText);
             }
+            AddPad(b, donor, "prev", SideX - 0.14f, ListPagerY, 0.11f, 0.036f);
+            AddPad(b, donor, "next", SideX + 0.14f, ListPagerY, 0.11f, 0.036f);
+            b.PageText = Label(b, donor, "Page", TextAlignment.Center);
+            MenuText.Put(b.PageText, SideX, ListPagerY, TextZ, SmallText);
             return b;
         }
 
@@ -505,6 +656,7 @@ namespace BotCore.Client
             foreach (Board b in Boards.ToArray())
             {
                 if (!IsOpen || b.Root == null) return;
+                if (b == _arr && _dragHand >= 0) continue;
                 for (int hand = 0; hand < 2; hand++)
                 {
                     Transform tip = hand == 0 ? l : r;
@@ -528,6 +680,150 @@ namespace BotCore.Client
                 Hands.Buzz(pc, b.Touch.DownTouch);
                 Pressed(b, id);
             }
+        }
+
+        static void Carry(PlayerController pc, float now)
+        {
+            if (_arr == null) return;
+            if (!Boards.Contains(_arr) || _arr.Root == null)
+            {
+                _arr = null;
+                _dragHand = -1;
+                return;
+            }
+            for (int h = 0; h < 2; h++)
+            {
+                Controller c = Hands.Of(pc, h);
+                float g = Hands.Grip(c);
+                bool was = Closed[h];
+                bool shut = was ? g > OpenBelow : g >= CloseAbove;
+                Closed[h] = shut;
+                Vector3Box palm = Hands.Palm(c);
+                if (_dragHand == h)
+                {
+                    if (_dragVirtual) continue;
+                    if (!shut || Hands.Holding(c)) Release(pc, "hand opened");
+                    else if (palm.Ok) Follow(palm.Value);
+                    continue;
+                }
+                if (_dragHand >= 0 || !palm.Ok) continue;
+                if (shut && !was && !Hands.Holding(c) && Near(_arr, palm.Value))
+                {
+                    Grab(h, palm.Value);
+                    Hands.Buzz(pc, h);
+                }
+            }
+            if (_arr != null && _dragHand < 0 && now >= _arrUntil) StopArrange("timeout");
+        }
+
+        static bool Near(Board b, Vector3 palm)
+        {
+            Vector3 p = b.Root.transform.InverseTransformPoint(palm);
+            return Mathf.Abs(p.x) <= W / 2f + 0.04f && Mathf.Abs(p.y) <= H / 2f + 0.04f && Mathf.Abs(p.z * b.Scale) <= 0.2f;
+        }
+
+        static void StartArrange(Board b)
+        {
+            if (_arr != null && _arr != b) StopArrange("other board");
+            _arr = b;
+            _dragHand = -1;
+            _arrUntil = Time.unscaledTime + ArrangeFor;
+            b.Dirty = true;
+            Say(b, "Close your hand on this board and carry it. Open your hand to let go.", BigMenu.Gold);
+            Mod.Ev("room-arrange", "board=" + b.Area + " step=start");
+        }
+
+        static void StopArrange(string why)
+        {
+            Board b = _arr;
+            _arr = null;
+            _dragHand = -1;
+            _dragVirtual = false;
+            if (b == null) return;
+            b.Dirty = true;
+            Mod.Ev("room-arrange", "board=" + b.Area + " step=stop why=" + why.Replace(' ', '-'));
+        }
+
+        static void Grab(int hand, Vector3 palm)
+        {
+            if (_arr == null) return;
+            _dragHand = hand;
+            _dragVirtual = false;
+            _dragOff = _arr.Root.transform.position - palm;
+            _arrUntil = Time.unscaledTime + ArrangeFor;
+            Mod.Ev("room-grab", "board=" + _arr.Area + " hand=" + (hand == 0 ? "left" : "right") + " at=" + V(_arr.Root.transform.position));
+        }
+
+        static void Follow(Vector3 palm)
+        {
+            if (_arr == null) return;
+            Vector3 to = palm + _dragOff;
+            if (SkyMode)
+            {
+                Vector3 s = Sky.Spot;
+                float lim = Sky.Half - WallOff;
+                to.x = Mathf.Clamp(to.x, s.x - lim, s.x + lim);
+                to.z = Mathf.Clamp(to.z, s.z - lim, s.z + lim);
+                to.y = Mathf.Clamp(to.y, s.y + 0.3f, s.y + Sky.WallH + 1.5f);
+            }
+            _arr.Root.transform.position = to;
+        }
+
+        static void Release(PlayerController pc, string why)
+        {
+            Board b = _arr;
+            if (b == null) return;
+            _dragHand = -1;
+            _dragVirtual = false;
+            Vector3 at = b.Root.transform.position;
+            Vector3 head = pc != null && pc.Head != null ? pc.Head.position : at - b.Root.transform.forward;
+            Vector3 look = at - head;
+            look.y = 0f;
+            Quaternion rot = look.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(look.normalized, Vector3.up) : Quaternion.Euler(0f, b.Root.transform.eulerAngles.y, 0f);
+            int wall = -1;
+            if (SkyMode)
+            {
+                Vector3 rel = at - Sky.Spot;
+                float lim = Sky.Half - WallOff;
+                for (int w = 0; w < WallDirs.Length; w++)
+                {
+                    float d = Vector3.Dot(rel, WallDirs[w]);
+                    if (Mathf.Abs(lim - d) <= Snap)
+                    {
+                        wall = w;
+                        rel += WallDirs[w] * (lim - 0.025f - d);
+                        rot = Quaternion.LookRotation(WallDirs[w], Vector3.up);
+                        break;
+                    }
+                }
+                at = Sky.Spot + rel;
+                b.Root.transform.position = at;
+                float yaw = rot.eulerAngles.y;
+                Prefs.Layout[b.Area] = F2(rel.x) + "," + F2(rel.y) + "," + F2(rel.z) + "," + yaw.ToString("0.#", CultureInfo.InvariantCulture);
+                Prefs.Save();
+            }
+            b.Root.transform.rotation = rot;
+            b.Wall = wall;
+            Mod.Ev("room-place", "board=" + b.Area + " at=" + V(at) + " yaw=" + rot.eulerAngles.y.ToString("0", CultureInfo.InvariantCulture) + " wall=" + wall + " saved=" + (SkyMode ? 1 : 0) + " why=" + why.Replace(' ', '-'));
+            Say(b, SkyMode ? (wall >= 0 ? "On the wall. It stays here for you." : "It stays here for you.") : "Here until the room closes.", BigMenu.Grey);
+            StopArrange("placed");
+        }
+
+        static void Hide(Board b)
+        {
+            if (Boards.Count <= 1)
+            {
+                Say(b, "Keep one board: Leave is on every board.", BigMenu.Bad);
+                return;
+            }
+            if (!Prefs.Hidden.Contains(b.Area)) Prefs.Hidden.Add(b.Area);
+            Prefs.Save();
+            if (_arr == b) StopArrange("hidden");
+            Boards.Remove(b);
+            if (b.Root != null) UnityEngine.Object.Destroy(b.Root);
+            if (b.PictureMesh != null) UnityEngine.Object.Destroy(b.PictureMesh);
+            Mod.Ev("room-hide", "board=" + b.Area + " hidden=" + string.Join("|", Prefs.Hidden.ToArray()));
+            Mod.Say(b.Name + " is hidden. Settings, Room: Show hidden boards brings it back.");
         }
 
         static void Settle(Board b)
@@ -570,12 +866,28 @@ namespace BotCore.Client
                 else Shut("close");
                 return;
             }
+            if (id == "move")
+            {
+                if (_arr == b) StopArrange("done");
+                else StartArrange(b);
+                return;
+            }
+            if (id == "home" && _arr == b)
+            {
+                Hide(b);
+                return;
+            }
             if (id == "home")
             {
                 b.Back.Clear();
                 b.Armed = null;
                 if (b.Area == "map") _mapAt = 0f;
                 else Fetch(b, b.Area, 0, 1);
+                return;
+            }
+            if (b.Area == "map")
+            {
+                MapPressed(b, id);
                 return;
             }
             if (id == "back")
@@ -595,6 +907,24 @@ namespace BotCore.Client
                 Fetch(b, b.Now.Route, at, 1);
                 return;
             }
+            int i = Index(id, "row:");
+            if (i >= 0 && b.Now != null && i < b.Now.Lines.Count) Go(b, b.Now.Lines[i]);
+        }
+
+        static List<int> Listed()
+        {
+            List<int> list = new List<int>();
+            if (_filter != null)
+            {
+                foreach (int k in _filter) if (k < DotList.Count && list.Count < ListRows) list.Add(k);
+                return list;
+            }
+            for (int k = _listPage * ListRows; k < DotList.Count && list.Count < ListRows; k++) list.Add(k);
+            return list;
+        }
+
+        static void MapPressed(Board b, string id)
+        {
             int i = Index(id, "range:");
             if (i >= 0)
             {
@@ -603,18 +933,84 @@ namespace BotCore.Client
                 Mod.Ev("room-range", "m=" + (i == 0 ? "whole" : Ranges[i].ToString("0", CultureInfo.InvariantCulture)));
                 return;
             }
+            if (id == "all")
+            {
+                _filter = null;
+                Mod.Ev("room-list", "filter=all");
+                return;
+            }
+            if (id == "next" || id == "prev")
+            {
+                _filter = null;
+                int pages = Math.Max(1, (DotList.Count + ListRows - 1) / ListRows);
+                if (id == "next")
+                {
+                    if (_listPage + 1 < pages) _listPage++;
+                    else if (_setAt + DotList.Count < _setTotal)
+                    {
+                        _setAt += DotList.Count;
+                        _listPage = 0;
+                        _mapAt = 0f;
+                    }
+                }
+                else
+                {
+                    if (_listPage > 0) _listPage--;
+                    else if (_setAt > 0)
+                    {
+                        _setAt = Math.Max(0, _setAt - Dots);
+                        _listPage = 0;
+                        _mapAt = 0f;
+                    }
+                }
+                Mod.Ev("room-list", "page=" + (_listPage + 1) + " set=" + _setAt);
+                return;
+            }
             i = Index(id, "dot:");
             if (i >= 0 && i < DotList.Count)
             {
-                Board pb = Find("players");
-                if (pb == null) return;
+                MenuPad me = b.ById[id];
+                List<int> near = new List<int>();
+                for (int k = 0; k < DotList.Count && k < Dots; k++)
+                {
+                    MenuPad o = b.ById["dot:" + k];
+                    if (!o.Shown) continue;
+                    float dx = o.X - me.X, dy = o.Y - me.Y;
+                    if (dx * dx + dy * dy <= DotSize * DotSize * 1.69f) near.Add(k);
+                }
+                if (near.Count > 1)
+                {
+                    _filter = near;
+                    Mod.Ev("room-dot", "name=" + Tok(DotList[i].Name) + " crowd=" + near.Count);
+                    Say(b, near.Count + " players in that spot: pick one in the list.", BigMenu.Gold);
+                    return;
+                }
                 Mod.Ev("room-dot", "name=" + Tok(DotList[i].Name));
-                Fetch(pb, DotList[i].Key, 0, 2);
-                Say(b, DotList[i].Name + " is open on the Players board.", BigMenu.Grey);
+                Pick(b, DotList[i]);
                 return;
             }
             i = Index(id, "row:");
-            if (i >= 0 && b.Now != null && i < b.Now.Lines.Count) Go(b, b.Now.Lines[i]);
+            List<int> listed = Listed();
+            if (i >= 0 && i < listed.Count)
+            {
+                Dot d = DotList[listed[i]];
+                Mod.Ev("room-list", "pick=" + Tok(d.Name));
+                Pick(b, d);
+            }
+        }
+
+        static void Pick(Board b, Dot d)
+        {
+            _ring = d.Name;
+            _ringUntil = Time.unscaledTime + 4f;
+            Board pb = Find("players");
+            if (pb == null)
+            {
+                Say(b, "The Players board is hidden or not open to you.", BigMenu.Bad);
+                return;
+            }
+            Fetch(pb, d.Key, 0, 2);
+            Say(b, d.Name + " is open on the Players board.", BigMenu.Grey);
         }
 
         static void Go(Board b, Line l)
@@ -662,11 +1058,29 @@ namespace BotCore.Client
 
         static void Fetch(Board b, string route, int at, int how)
         {
+            Fetch(b, route, at, how, 0);
+        }
+
+        static void Fetch(Board b, string route, int at, int how, int tries)
+        {
             b.Loading = true;
             b.Dirty = true;
+            b.RetryRoute = null;
             int mine = ++b.Gen;
-            Mod.Ev("room-ask", "board=" + b.Area + " go=" + Tok(Route(route)) + " at=" + at);
-            Net.Ask(route, Math.Max(0, at), Per, delegate(JObject a) { Answer(b, a, route, at, how, mine); }, true);
+            Mod.Ev("room-ask", "board=" + b.Area + " go=" + Tok(Route(route)) + " at=" + at + (tries > 0 ? " try=" + (tries + 1) : ""));
+            Net.Ask(route, Math.Max(0, at), Per, delegate(JObject a)
+            {
+                if (!BotPages.Ok(a) && BotPages.Str(a, "text") == Slow && tries < 5 && IsOpen && Boards.Contains(b) && mine == b.Gen)
+                {
+                    b.RetryRoute = route;
+                    b.RetryAtRow = at;
+                    b.RetryHow = how;
+                    b.Retries = tries + 1;
+                    b.RetryAt = Time.unscaledTime + 0.6f + 0.4f * tries;
+                    return;
+                }
+                Answer(b, a, route, at, how, mine);
+            }, true);
         }
 
         static void Answer(Board b, JObject a, string route, int at, int how, int mine)
@@ -719,7 +1133,7 @@ namespace BotCore.Client
         {
             _mapLoading = true;
             int mine = ++_mapGen;
-            Net.Ask("players/map", 0, 8, delegate(JObject a)
+            Net.Ask("players/map", _setAt, Dots, delegate(JObject a)
             {
                 if (mine != _mapGen) return;
                 _mapLoading = false;
@@ -728,11 +1142,19 @@ namespace BotCore.Client
                 if (!IsOpen || b == null) return;
                 if (!BotPages.Ok(a))
                 {
-                    Say(b, BotPages.Str(a, "text"), BigMenu.Bad);
+                    if (BotPages.Str(a, "text") == Slow) _mapAt = Time.unscaledTime + 1f;
+                    else Say(b, BotPages.Str(a, "text"), BigMenu.Bad);
                     return;
+                }
+                List<string> kept = null;
+                if (_filter != null)
+                {
+                    kept = new List<string>();
+                    foreach (int k in _filter) if (k < DotList.Count) kept.Add(DotList[k].Name);
                 }
                 DotList.Clear();
                 _health = BotPages.Str(a, "status");
+                _setTotal = BotPages.Int(a, "total", 0);
                 JArray rows = a["rows"] as JArray;
                 if (rows != null)
                     foreach (JToken t in rows)
@@ -748,11 +1170,20 @@ namespace BotCore.Client
                             || !int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out hp)) continue;
                         DotList.Add(new Dot { Key = "players/v?p=" + Uri.EscapeDataString(name), Name = name, X = x, Z = z, Hp = hp });
                     }
+                if (_setTotal < _setAt + DotList.Count) _setTotal = _setAt + DotList.Count;
+                if (kept != null)
+                {
+                    List<int> again = new List<int>();
+                    for (int k = 0; k < DotList.Count; k++) if (kept.Contains(DotList[k].Name)) again.Add(k);
+                    _filter = again.Count > 0 ? again : null;
+                }
+                int pages = Math.Max(1, (DotList.Count + ListRows - 1) / ListRows);
+                if (_listPage >= pages) _listPage = pages - 1;
                 b.Dirty = true;
                 if (!_mapLogged)
                 {
                     _mapLogged = true;
-                    Mod.Ev("room-map", "dots=" + DotList.Count + " health=" + Tok(_health));
+                    Mod.Ev("room-map", "dots=" + DotList.Count + " total=" + _setTotal + " health=" + Tok(_health));
                 }
             }, true);
         }
@@ -762,10 +1193,12 @@ namespace BotCore.Client
         static void Draw(Board b, PlayerController pc)
         {
             b.Dirty = false;
+            bool arranging = _arr == b;
             if (b.Area != "map") Pad(b, "back", "Back", b.Back.Count > 0 ? BigMenu.Ink : BigMenu.Grey, false);
-            Pad(b, "home", b.Area == "map" ? "Refresh" : "Home", BigMenu.Ink, false);
+            Pad(b, "home", arranging ? "Hide" : b.Area == "map" ? "Refresh" : "Home", BigMenu.Ink, arranging);
+            Pad(b, "move", arranging ? "Done" : "Move", BigMenu.Ink, arranging);
             Pad(b, "close", SkyMode ? "Leave" : "Close", BigMenu.Ink, false);
-            string status = b.Note.Length > 0 ? b.Note : b.Loading ? "Asking the bot" : b.Now != null ? b.Now.Status : "";
+            string status = b.Note.Length > 0 ? b.Note : b.Loading ? "Asking the bot" : b.Area == "map" ? _health : b.Now != null ? b.Now.Status : "";
             Color sc = b.Note.Length > 0 ? b.NoteColour : b.Now != null && b.Now.Bad ? BigMenu.Bad : BigMenu.Grey;
             b.Status.Show(MenuText.Cut(status, MenuText.CharsFor(W - 0.02f, StatusText)), sc);
             if (b.Area == "map")
@@ -775,7 +1208,7 @@ namespace BotCore.Client
             }
             View v = b.Now;
             string title = v != null && v.Title.Length > 0 ? v.Title : b.Name;
-            b.Title.Show(MenuText.Cut(b.Name == title ? title : b.Name + ": " + title, MenuText.CharsFor(0.55f, TitleText)), BigMenu.Ink);
+            b.Title.Show(MenuText.Cut(b.Name == title ? title : b.Name + ": " + title, MenuText.CharsFor(0.46f, TitleText)), BigMenu.Ink);
             int nameChars = MenuText.CharsFor(0.56f, PadText), detailChars = MenuText.CharsFor(0.26f, SmallText);
             for (int i = 0; i < Per; i++)
             {
@@ -806,21 +1239,53 @@ namespace BotCore.Client
 
         static void DrawMap(Board b, PlayerController pc)
         {
-            b.Title.Show("Map and server", BigMenu.Ink);
-            for (int i = HasMap ? 0 : 1; i < Ranges.Length; i++)
-            {
-                Pad(b, "range:" + i, RangeNames[i], BigMenu.Ink, i == _range);
-            }
+            b.Title.Show("Map and players", BigMenu.Ink);
+            for (int i = HasMap ? 0 : 1; i < Ranges.Length; i++) Pad(b, "range:" + i, RangeNames[i], BigMenu.Ink, i == _range);
             b.North.Show("N", BigMenu.Grey);
             b.You.Show("You", BigMenu.Gold);
-            b.Scale.Show(_range == 0 ? "Whole map" : RangeNames[_range] + " to the edge", BigMenu.Grey);
-            string[] facts = _health.Length > 0 ? _health.Split(new string[] { ", " }, StringSplitOptions.RemoveEmptyEntries) : new string[] { _mapLoading ? "Asking the bot" : "No answer yet" };
-            for (int i = 0; i < b.Facts.Length; i++)
+            b.ScaleText.Show(_range == 0 ? "Whole map" : RangeNames[_range] + " to the edge", BigMenu.Grey);
+            List<int> listed = Listed();
+            int pages = Math.Max(1, (DotList.Count + ListRows - 1) / ListRows);
+            string head;
+            if (_filter != null) head = listed.Count + " in that spot";
+            else if (DotList.Count == 0) head = _mapLoading ? "Asking the bot" : "Nobody to show";
+            else
             {
-                b.Facts[i].Visible(i < facts.Length);
-                if (i < facts.Length) b.Facts[i].Show(MenuText.Cut(facts[i], 22), i == 0 ? BigMenu.Ink : BigMenu.Grey);
+                int from = _setAt + _listPage * ListRows + 1, to = _setAt + _listPage * ListRows + listed.Count;
+                head = "Players " + from + " to " + to + " of " + Math.Max(_setTotal, to) + ", nearest first";
             }
+            b.ListHead.Show(MenuText.Cut(head, MenuText.CharsFor(SideW - 0.09f, SmallText)), _filter != null ? BigMenu.Gold : BigMenu.Grey);
+            Show(b.ById["all"], _filter != null);
+            if (_filter != null) Pad(b, "all", "All", BigMenu.Ink, true);
             Vector3 me = pc.Head.position;
+            int nameChars = MenuText.CharsFor(SideW * 0.62f, PadText);
+            for (int i = 0; i < ListRows; i++)
+            {
+                MenuPad p = b.ById["row:" + i];
+                bool on = i < listed.Count;
+                Show(p, on);
+                b.Names[i].Visible(on);
+                b.Details[i].Visible(on);
+                if (!on) continue;
+                Dot d = DotList[listed[i]];
+                float dist = Mathf.Sqrt((d.X - me.x) * (d.X - me.x) + (d.Z - me.z) * (d.Z - me.z));
+                bool ringed = _ring != null && d.Name == _ring;
+                b.Names[i].Show(MenuText.Cut(d.Name, nameChars), "row:" + i == b.Flash || ringed ? BigMenu.Gold : BigMenu.Ink);
+                b.Details[i].Show(Far(dist) + (d.Hp >= 0 && d.Hp < 100 ? " " + d.Hp + "%" : ""), d.Hp >= 0 && d.Hp < 35 ? BigMenu.Bad : BigMenu.Grey);
+                Lit(b, "row:" + i, ringed);
+            }
+            bool paged = _filter == null && (pages > 1 || _setTotal > DotList.Count);
+            Show(b.ById["prev"], paged);
+            Show(b.ById["next"], paged);
+            b.PageText.Visible(paged);
+            if (paged)
+            {
+                bool more = _listPage + 1 < pages || _setAt + DotList.Count < _setTotal, less = _listPage > 0 || _setAt > 0;
+                Pad(b, "prev", "Prev", less ? BigMenu.Ink : BigMenu.Grey, false);
+                Pad(b, "next", "Next", more ? BigMenu.Ink : BigMenu.Grey, false);
+                int all = Math.Max(1, (Math.Max(_setTotal, DotList.Count) + ListRows - 1) / ListRows), at = _setAt / ListRows + _listPage + 1;
+                b.PageText.Show(Math.Min(at, all) + " of " + all, BigMenu.Grey);
+            }
             float cx = me.x, cz = me.z, s = Ranges[_range];
             if (HasMap)
             {
@@ -860,13 +1325,15 @@ namespace BotCore.Client
                 p.Y = MapY + my;
                 if (!p.Shown) Show(p, true);
                 Sit(p, p.Down);
-                Lit(b, p.Id, false);
+                bool ringed = _ring != null && d.Name == _ring;
+                bool inList = _filter != null && _filter.Contains(i);
+                Lit(b, p.Id, ringed || inList);
                 n.Visible(true);
                 string text = MenuText.Cut(d.Name, 16) + " " + Far(dist) + (d.Hp >= 0 && d.Hp < 100 ? " " + d.Hp + "%" : "");
                 float wide = MenuText.CharW * MenuText.ScaleFor(SmallText) * text.Length;
                 bool right = mx + 0.016f + wide < half;
                 MenuText.Put(n, right ? p.X + 0.016f : p.X - 0.016f - wide, p.Y, TextZ, SmallText);
-                n.Show(text, "dot:" + i == b.Flash ? BigMenu.Gold : d.Hp >= 0 && d.Hp < 35 ? BigMenu.Bad : BigMenu.Ink);
+                n.Show(text, "dot:" + i == b.Flash || ringed ? BigMenu.Gold : d.Hp >= 0 && d.Hp < 35 ? BigMenu.Bad : BigMenu.Ink);
             }
         }
 
@@ -935,6 +1402,11 @@ namespace BotCore.Client
             return string.IsNullOrEmpty(s) ? "-" : s.Replace(' ', '_');
         }
 
+        static string F2(float f)
+        {
+            return f.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
         internal static string Drive(string arg)
         {
             string a = (arg ?? "").Trim();
@@ -956,6 +1428,7 @@ namespace BotCore.Client
             string area = sp2 > 0 ? rest.Substring(0, sp2) : rest, want = sp2 > 0 ? rest.Substring(sp2 + 1).Trim() : "";
             Board b = Find(area);
             if (b == null) return "no board " + area;
+            if (verb == "arrange") return Arrange(b, want);
             string id = PadOf(b, want);
             if (verb == "press")
             {
@@ -974,22 +1447,75 @@ namespace BotCore.Client
             return "unknown " + verb;
         }
 
+        static string Arrange(Board b, string want)
+        {
+            string[] p = want.Split(' ');
+            string step = p.Length > 0 ? p[0] : "";
+            if (step == "start")
+            {
+                StartArrange(b);
+                return "arranging " + b.Area;
+            }
+            if (step == "grab")
+            {
+                if (_arr != b) StartArrange(b);
+                Grab(1, b.Root.transform.position);
+                _dragVirtual = true;
+                return "grabbed " + b.Area + " at " + V(b.Root.transform.position);
+            }
+            if (step == "move" && p.Length > 1)
+            {
+                Vector3 to;
+                if (_arr != b || _dragHand < 0) return "not held";
+                if (!Vec(p[1], out to)) return "move needs x,y,z";
+                Vector3 from = b.Root.transform.position - _dragOff;
+                for (int i = 1; i <= 10; i++) Follow(Vector3.Lerp(from, to, i / 10f));
+                return "carried " + b.Area + " to " + V(b.Root.transform.position);
+            }
+            if (step == "drop")
+            {
+                if (_arr != b || _dragHand < 0) return "not held";
+                Release(PlayerController.Current, "test");
+                Vector3 off;
+                float yaw;
+                bool saved = Saved(b.Area, out off, out yaw);
+                return "placed " + b.Area + " at " + V(b.Root.transform.position) + " yaw " + b.Root.transform.eulerAngles.y.ToString("0", CultureInfo.InvariantCulture) + " wall " + b.Wall + " saved " + (saved ? 1 : 0);
+            }
+            if (step == "hide")
+            {
+                Hide(b);
+                return Boards.Contains(b) ? "kept " + b.Area : "hidden " + b.Area;
+            }
+            return "unknown arrange " + step;
+        }
+
+        static bool Vec(string s, out Vector3 v)
+        {
+            v = Vector3.zero;
+            string[] p = (s ?? "").Split(',');
+            float x, y, z;
+            if (p.Length != 3 || !float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)
+                || !float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) return false;
+            v = new Vector3(x, y, z);
+            return true;
+        }
+
         static string PadOf(Board b, string want)
         {
             if (string.IsNullOrEmpty(want)) return null;
             if (b.ById.ContainsKey(want)) return want;
             for (int pass = 0; pass < 2; pass++)
             {
+                for (int i = 0; i < Dots && b.DotNames[i] != null; i++)
+                {
+                    MenuPad p = b.ById["dot:" + i];
+                    if (p.Shown && b.DotNames[i].Text.StartsWith(want, StringComparison.OrdinalIgnoreCase)) return p.Id;
+                }
                 for (int i = 0; i < Per && b.Names[i] != null; i++)
                 {
                     MenuPad p = b.ById["row:" + i];
                     string t = b.Names[i].Text;
                     if (p.Shown && (pass == 0 ? string.Equals(t, want, StringComparison.OrdinalIgnoreCase) : t.StartsWith(want, StringComparison.OrdinalIgnoreCase))) return p.Id;
-                }
-                for (int i = 0; i < Dots && b.DotNames[i] != null; i++)
-                {
-                    MenuPad p = b.ById["dot:" + i];
-                    if (p.Shown && b.DotNames[i].Text.StartsWith(want, StringComparison.OrdinalIgnoreCase)) return p.Id;
                 }
                 foreach (MenuPad p in b.Pads)
                 {
@@ -1008,8 +1534,10 @@ namespace BotCore.Client
         static string State()
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("open=").Append(IsOpen ? 1 : 0).Append(" boards=").Append(Boards.Count).Append(" centre=").Append(V(_centre))
-                .Append(" range=").Append(Ranges[_range].ToString("0", CultureInfo.InvariantCulture)).Append(" dots=").Append(DotList.Count)
+            sb.Append("open=").Append(IsOpen ? 1 : 0).Append(" mode=").Append(SkyMode ? "walls" : "ring").Append(" boards=").Append(Boards.Count).Append(" centre=").Append(V(_centre))
+                .Append(" range=").Append(Ranges[_range].ToString("0", CultureInfo.InvariantCulture)).Append(" dots=").Append(DotList.Count).Append(" total=").Append(_setTotal)
+                .Append(" setat=").Append(_setAt).Append(" listpage=").Append(_listPage + 1).Append(" filter=").Append(_filter == null ? "-" : _filter.Count.ToString())
+                .Append(" ring=").Append(Tok(_ring)).Append(" arranging=").Append(_arr != null ? _arr.Area : "-").Append(" held=").Append(_dragHand)
                 .Append(" health=").Append(Tok(_health)).Append(" maptex=").Append(HasMap ? 1 : 0);
             foreach (Board b in Boards)
             {
@@ -1017,10 +1545,14 @@ namespace BotCore.Client
                 sb.Append(" ").Append(b.Area).Append("=").Append(Tok(v != null ? v.Title : "-"))
                     .Append("|rows=").Append(v != null ? v.Lines.Count : 0).Append("|back=").Append(b.Back.Count)
                     .Append("|loading=").Append(b.Loading ? 1 : 0).Append("|first=").Append(Tok(v != null && v.Lines.Count > 0 ? v.Lines[0].Label : "-"))
-                    .Append("|at=").Append(V(b.Root.transform.position));
+                    .Append("|at=").Append(V(b.Root.transform.position)).Append("|yaw=").Append(b.Root.transform.eulerAngles.y.ToString("0", CultureInfo.InvariantCulture))
+                    .Append("|scale=").Append(b.Scale.ToString("0.0", CultureInfo.InvariantCulture)).Append("|wall=").Append(b.Wall);
             }
             sb.Append(" names=");
             for (int i = 0; i < DotList.Count; i++) sb.Append(i == 0 ? "" : "|").Append(Tok(DotList[i].Name));
+            List<int> listed = Listed();
+            sb.Append(" listed=");
+            for (int i = 0; i < listed.Count; i++) sb.Append(i == 0 ? "" : "|").Append(Tok(DotList[listed[i]].Name));
             return sb.ToString();
         }
     }

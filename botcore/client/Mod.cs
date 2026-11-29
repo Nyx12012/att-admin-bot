@@ -15,7 +15,7 @@ namespace BotCore.Client
 {
     public class Mod : MelonMod
     {
-        public const string Version = "1.8.1";
+        public const string Version = "1.9.0";
         internal static MelonLogger.Instance Log;
 
         static readonly Dictionary<string, float> quietUntil = new Dictionary<string, float>();
@@ -55,6 +55,7 @@ namespace BotCore.Client
             Step("menu", BigMenu.Tick);
             Step("room", Room.Tick);
             Step("sky", Sky.Tick);
+            Step("mirror", Mirror.Tick);
         }
 
         static void Step(string name, Action a)
@@ -128,6 +129,7 @@ namespace BotCore.Client
                 & Patch(h, AccessTools.Method(typeof(Alta.Meta.UI.Window), "SwitchToPanel", new Type[] { typeof(Alta.Meta.UI.Panel) }), "TabletSwitch", null, "the tablet page switch")
                 & Patch(h, AccessTools.Method(typeof(Alta.Meta.UI.Window), "FinishSwitch"), "TabletFinish", null, "the tablet page landing");
             if (!tablet) Mod.Log.Warning("The tablet pages could not hook in, so the bot bubble stays off.");
+            if (!Patch(h, AccessTools.Method(typeof(SocialTablet), "FinishFadeIn"), null, "TabletFaded", "the tablet fade-in")) Mod.Log.Warning("Other players' tablets are found by a slower search instead.");
             return ok && tablet;
         }
 
@@ -164,6 +166,12 @@ namespace BotCore.Client
         {
             try { BotTablet.OnStartup(__instance); }
             catch (Exception e) { Mod.Log.Error("The bot page could not join the tablet: " + e); }
+        }
+
+        static void TabletFaded(SocialTablet __instance)
+        {
+            try { Mirror.Faded(__instance); }
+            catch (Exception e) { Mod.Warn("faded", "A tablet could not be noted for mirrors: " + e.Message); }
         }
 
         static bool TabletSwitch(Alta.Meta.UI.Window __instance, ref Alta.Meta.UI.Panel panel)

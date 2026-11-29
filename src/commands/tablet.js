@@ -36,8 +36,10 @@ module.exports = {
     .addSubcommand((s) => nameOpt(s.setName('block').setDescription('Turn the tablet off for one player, online or not'), 'In-game name'))
     .addSubcommand((s) => nameOpt(s.setName('unblock').setDescription('Turn the tablet back on for a player'), 'In-game name'))
     .addSubcommand((s) => s.setName('blocked').setDescription('Who the tablet is off for'))
-    .addSubcommand((s) => s.setName('room').setDescription('The staff control room above the map: who is up there, or move it')
-      .addStringOption((o) => o.setName('spot').setDescription('Move the room: x,y,z, or default').setMaxLength(40))),
+    .addSubcommand((s) => s.setName('room').setDescription('The staff control room above the map: who is up there, move it, or set its guard')
+      .addStringOption((o) => o.setName('spot').setDescription('Move the room: x,y,z, or default').setMaxLength(40))
+      .addIntegerOption((o) => o.setName('radius').setDescription('Metres around the room where only the room roles may be (10 to 100, default 30)').setMinValue(10).setMaxValue(100))
+      .addBooleanOption((o) => o.setName('guard').setDescription('Move out, then kick, anyone without the room role inside the radius'))),
   access: 'admin',
   block,
   blockedList,
@@ -56,15 +58,36 @@ module.exports = {
       const server = ctx.needServer();
       const sky = ctx.bot.sky;
       const want = ctx.opt('spot');
+      const radius = ctx.opt('radius');
+      const guard = ctx.opt('guard');
+      const changed = [];
       if (want) {
         if (sky.inside(server).length) throw new UserError('Someone is in the control room. Move it when it is empty.');
         const at = sky.setSpot(server, want);
         ctx.note(`room spot ${at.join(',')}`);
+        changed.push('spot');
+      }
+      if (radius != null) {
+        ctx.note(`room radius ${sky.setRadius(server, radius)}`);
+        changed.push('radius');
+      }
+      if (guard != null) {
+        ctx.note(`room guard ${sky.setGuard(server, guard) ? 'on' : 'off'}`);
+        changed.push('guard');
+      }
+      let sent = '';
+      if (changed.length) {
+        const r = await sky.push(server).catch((e) => `not sent: ${e.message}`);
+        if (r == null) sent = '\nThe floor and the guard need BotCore.Server 1.8 on the game server; this is saved for when it has it.';
+        else if (/^not sent/.test(r)) sent = `\n${r}`;
       }
       const who = sky.inside(server);
       const spot = sky.spot(server).join(', ');
       const list = who.length ? who.map((r) => `- ${r.key}, seat ${r.k + 1}`).join('\n') : 'Nobody is up there.';
-      return ctx.info('Control room', `Spot: ${spot}${want ? ' (saved)' : ''}\n${list}`);
+      const shown = await sky.show(server).catch(() => null);
+      const guardText = `Guard: ${sky.guard(server) ? 'on' : 'off'}, radius ${sky.radius(server)} m`;
+      const serverText = shown ? `\nOn the server:\n\`\`\`\n${shown.slice(0, 1500)}\n\`\`\`` : '';
+      return ctx.info('Control room', `Spot: ${spot}\n${guardText}${changed.length ? ` (saved: ${changed.join(', ')})` : ''}${sent}\n${list}${serverText}`);
     }
     const s = ctx.needOnline();
     if (ctx.sub === 'blocked') {
