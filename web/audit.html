@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Audit</title>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="panelpage">
+<header id="sitebar"></header>
+<main class="main page" id="main">
+  <header class="pagehead">
+    <span class="eyebrow">TavernPanel</span>
+    <h1 class="disp">Audit</h1>
+    <p>Every button, console line, sign in and refusal, newest first.</p>
+    <p><button type="button" class="btn btn--sm" id="reload">Refresh</button> <span class="msg" id="msg" aria-live="polite"></span></p>
+  </header>
+  <section class="sec sec--last" aria-labelledby="logHead">
+    <div class="sechead"><div><span class="eyebrow">Last 200</span><h2 class="disp" id="logHead">Actions</h2></div></div>
+    <div class="tblwrap"><table class="tbl" id="log"><thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+<script src="/common.js"></script>
+<script src="/audit.js"></script>
+</body>
+</html>

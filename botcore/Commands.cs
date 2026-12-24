@@ -224,6 +224,24 @@ namespace BotCore
             return "carried " + t.Refused.ToString(CultureInfo.InvariantCulture) + " " + (parts.Count == 0 ? "-" : string.Join("|", parts.ToArray()));
         }
 
+        [Command("everything", "Count every carried item at any depth by prefab and material, leaving out anything that holds items")]
+        public static string Everything(Player player, string where = "all")
+        {
+            if (player == null) return "error no player";
+            PlayerCharacter character = player.PlayerCharacter;
+            PlayerController pc = player.PlayerController;
+            if (character == null || pc == null) return "error not spawned";
+            Taking t = new Taking();
+            t.Every = true;
+            t.Max = int.MaxValue;
+            t.Dry = true;
+            t.Kinds = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            Walk(character, pc, where, t);
+            List<string> parts = new List<string>();
+            foreach (KeyValuePair<string, int> kv in t.Kinds) parts.Add(kv.Key + "=" + kv.Value.ToString(CultureInfo.InvariantCulture));
+            return "everything " + t.Kept.ToString(CultureInfo.InvariantCulture) + " " + (parts.Count == 0 ? "-" : string.Join("|", parts.ToArray()));
+        }
+
         [Command("take", "Remove carried items of one prefab. Mode count only counts. Where is all, hands or belt. Material is any, none or a material name")]
         public static string Take(Player player, int hash, int max, string mode = "take", string where = "all", string material = "any")
         {
@@ -261,6 +279,9 @@ namespace BotCore
             public int Refused;
             public string Material;
             public SortedDictionary<string, int> ByMaterial;
+            public SortedDictionary<string, int> Kinds;
+            public bool Every;
+            public int Kept;
             public HashSet<PickupDock> Seen = new HashSet<PickupDock>();
         }
 
@@ -279,12 +300,35 @@ namespace BotCore
         static bool Matches(Pickup p, Taking t)
         {
             NetworkEntity e = p != null ? p.Entity : null;
-            if (e == null || e.IsBeingDestroyed || e.Prefab == null || e.Prefab.Hash != t.Hash) return false;
+            if (e == null || e.IsBeingDestroyed || e.Prefab == null) return false;
+            if (t.Every)
+            {
+                if (!Holds(p)) return true;
+                t.Kept++;
+                return false;
+            }
+            if (e.Prefab.Hash != t.Hash) return false;
             return t.Material == null || Squash(MaterialOf(p)) == Squash(t.Material);
+        }
+
+        static bool Holds(Pickup p)
+        {
+            if (p.SubDocks == null) return false;
+            IEnumerable<PickupDock> docks = p.SubDocks.TotalDocks;
+            if (docks == null) return false;
+            foreach (PickupDock d in docks) if (d != null) return true;
+            return false;
         }
 
         static void Tally(Pickup p, int n, Taking t)
         {
+            if (t.Kinds != null)
+            {
+                string kind = p.Entity.Prefab.Hash.ToString(CultureInfo.InvariantCulture) + ":" + MaterialOf(p);
+                int was;
+                t.Kinds.TryGetValue(kind, out was);
+                t.Kinds[kind] = was + n;
+            }
             if (t.ByMaterial != null)
             {
                 string key = MaterialOf(p);

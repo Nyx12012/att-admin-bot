@@ -1,12 +1,14 @@
 const fs = require('fs');
 const { EventEmitter } = require('events');
 const { TavernClient } = require('tavern-client');
-const { quoteName, quoteText, vec, vecText, chunkName, isSafeName, UserError } = require('./text');
+const { quoteName, quoteText, cleanText, vec, vecText, chunkName, isSafeName, UserError } = require('./text');
 
 const EVENTS = [
   'PlayerJoined', 'PlayerLeft', 'PlayerKilled', 'PlayerStateChanged', 'PlayerMovedChunk',
   'ObjectKilled', 'ServerSettingsChanged', 'SocialTabletPlayerReported', 'SocialTabletPlayerBanned',
-  'AtmBalanceChanged', 'TradeDeckUsed', 'PopulationModified', 'TrialStarted', 'TrialFinished', 'BotCoreTablet', 'BotCoreRoom',
+  'AtmBalanceChanged', 'TradeDeckUsed', 'PopulationModified', 'TrialStarted', 'TrialFinished', 'BotCoreTablet', 'BotCoreRoom', 'BotCoreWhitelist',
+  'BotCoreRoles',
+  'BotCoreMove', 'BotCorePlot',
 ];
 
 const AREAS = [
@@ -24,6 +26,7 @@ class OfflineError extends UserError {
 class GameServer extends EventEmitter {
   constructor(config, options = {}) {
     super();
+    this.setMaxListeners(50);
     this.id = config.id;
     this.name = config.name;
     this.guildId = config.guildId;
@@ -109,6 +112,59 @@ class GameServer extends EventEmitter {
     this.botcore = /^BotCore \d/.test(text) ? text : null;
     if (this.botcore && this.botcore !== was) this.log('info', `${this.botcore} found, ATM and mail commands are on`);
     return this.botcore;
+  }
+
+  botcoreAtLeast(major, minor) {
+    const m = String(this.botcore || '').match(/(\d+)\.(\d+)/);
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    return a > major || (a === major && b >= minor);
+  }
+
+  canMove() {
+    return this.online && this.botcoreAtLeast(1, 9);
+  }
+
+  canShow() {
+    return this.online && this.botcoreAtLeast(1, 11);
+  }
+
+  async show(line) {
+    const r = await this.run(`botcore show ${line}`, { allowError: true });
+    const text = String((r && (r.resultString ?? r.result)) || '');
+    if (r.error || /^error/.test(text)) throw new UserError(`The game said: ${r.error ? String(r.error) : text.replace(/^error\s*/, '')}.`);
+    return text;
+  }
+
+  async bell(text, seconds = 10, { count = false } = {}) {
+    const s = Math.max(3, Math.min(600, Math.round(seconds)));
+    const text2 = cleanText(text, 200);
+    if (!text2) throw new UserError('That message is empty once quotes and backslashes are removed.');
+    if (!this.canShow()) {
+      if (this.roster.size === 0) return null;
+      await this.message('*', text2.replace('{t}', s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`), Math.min(60, s));
+      return { shown: 0, plain: null };
+    }
+    const reply = await this.show(`${count ? 'count' : 'bell'} ${s} ${quoteText(text2, 200)}`);
+    const shown = Number((reply.match(/shown to (\d+)/) || [])[1] || 0);
+    const plain = reply.split('\n').filter((l) => l.startsWith('plain ')).map((l) => l.slice(6).trim()).filter(isSafeName);
+    const flat = text2.replace('{t}', s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+    for (const name of plain) await this.message(name, flat, Math.min(60, s)).catch(() => null);
+    return { shown, plain };
+  }
+
+  async serverMove(name, where, { seconds = 8, fence = '-', tag = '-' } = {}) {
+    const clean = (t) => String(t ?? '-').replace(/["\\\n\r]/g, '').slice(0, 60) || '-';
+    const r = await this.run(`botcore move ${quoteName(name)} "${clean(where)}" ${Math.max(1, Math.min(60, Math.round(seconds)))} "${clean(fence)}" "${clean(tag)}"`, { allowError: true });
+    const text = String((r && (r.resultString ?? r.result)) || '');
+    if (r.error || !/^moved /.test(text)) {
+      const why = r.error ? String(r.error) : text.replace(/^error\s*/, '');
+      const err = new UserError(`Could not move ${name}: ${why || 'no answer'}.`);
+      err.fallback = /unknown area|this world has no|server moves are off|not a place in the world/.test(why);
+      throw err;
+    }
+    return text;
   }
 
   async lookup(name) {
@@ -201,24 +257,45 @@ class GameServer extends EventEmitter {
     return this.run(`player message ${who} ${quoteText(text)} ${Math.max(1, Math.min(60, Math.round(seconds)))}`);
   }
 
-  async broadcast(text, seconds = 8) {
+  async broadcast(text, seconds = 8, { bell = false } = {}) {
     if (this.roster.size === 0) return null;
+    if (bell && this.canShow()) return this.bell(text, Math.max(seconds, 6));
     return this.message('*', text, seconds);
   }
 
-  async teleportToPlayer(name, target) {
-    return this.run(`player teleport ${quoteName(name)} ${quoteName(target)}`);
+  async moved(name, where, hold, old) {
+    if (this.canMove() && !(hold && hold.game)) {
+      try {
+        return await this.serverMove(name, where, hold || {});
+      } catch (e) {
+        if (!e.fallback) throw e;
+      }
+    }
+    return old();
   }
 
-  async teleportToArea(name, area) {
+  async teleportToPlayer(name, target, hold) {
+    quoteName(target);
+    return this.moved(name, `player:${target}`, hold, () => this.run(`player teleport ${quoteName(name)} ${quoteName(target)}`));
+  }
+
+  async teleportToArea(name, area, hold) {
     const hit = AREAS.find((a) => a.toLowerCase() === String(area).toLowerCase());
     if (!hit) throw new UserError(`Unknown destination "${area}".`);
-    return this.run(`player teleport ${quoteName(name)} ${hit}`);
+    return this.moved(name, `area:${hit}`, hold, () => this.run(`player teleport ${quoteName(name)} ${hit}`));
   }
 
-  async teleportToPoint(name, point) {
+  async teleportToPoint(name, point, hold) {
     const p = vec(point);
     if (!p) throw new UserError('That location has no valid coordinates.');
+    if (this.canMove() && !(hold && hold.game)) {
+      try {
+        await this.serverMove(name, vecText(p), hold || {});
+        return true;
+      } catch (e) {
+        if (!e.fallback) throw e;
+      }
+    }
     const key = name.toLowerCase();
     if (this.homeLocks.get(key)) throw new UserError(`A teleport for ${name} is already running.`);
     this.homeLocks.set(key, true);

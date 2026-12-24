@@ -8,10 +8,12 @@ namespace BotCore.Client
     internal static class Sky
     {
         internal const float Half = 5f, WallH = 3.2f;
-        const float Thick = 0.4f, WallT = 0.3f, VoidSize = 60f, Arrive = 3f, Gone = 40f, Guard = 12f;
+        const float Thick = 0.4f, WallT = 0.3f, VoidSize = 60f, Arrive = 3f, Gone = 40f, Guard = 12f, BeamH = 0.28f, PostW = 0.42f;
         const int Idle = 0, Planning = 1, Going = 2, In = 3, Leaving = 4;
 
         static GameObject _root;
+        static readonly Transform[] _lamps = new Transform[5];
+        static int _lampCount, _lit = -1;
         static Vector3 _spot, _seat;
         static int _state;
         static float _until, _guardAt;
@@ -36,9 +38,9 @@ namespace BotCore.Client
             {
                 string n = r.gameObject.name;
                 Color c = n == "Floor" ? Look.Floor : n == "Void" ? Look.Void : Look.Walls;
-                r.sharedMaterial = Paint(n, c, n == "Void");
+                r.sharedMaterial = Skin(n, r.transform.localScale, c);
             }
-            Mod.Ev("sky-paint", "floor=" + Look.Rgb(Look.Floor) + " walls=" + Look.Rgb(Look.Walls) + " void=" + Look.Rgb(Look.Void));
+            Mod.Ev("sky-paint", "floor=" + Look.Rgb(Look.Floor) + " walls=" + Look.Rgb(Look.Walls) + " void=" + Look.Rgb(Look.Void) + " " + Theme.Line());
         }
 
         internal static void Request()
@@ -130,6 +132,7 @@ namespace BotCore.Client
                 return;
             }
             Vector3 at = pc.transform.position;
+            Lamps();
             if (_state == Going)
             {
                 if ((at - _seat).sqrMagnitude < Arrive * Arrive)
@@ -265,8 +268,22 @@ namespace BotCore.Client
                     Vector3 dir = s == 0 ? Vector3.forward : s == 1 ? Vector3.back : s == 2 ? Vector3.right : Vector3.left;
                     Vector3 size = s < 2 ? new Vector3(Half * 2f + WallT * 2f, WallH, WallT) : new Vector3(WallT, WallH, Half * 2f + WallT * 2f);
                     Box("Wall " + s, dir * (Half + WallT / 2f) + Vector3.up * (WallH / 2f), size, Look.Walls, true, true, _wallLayer >= 0 ? _wallLayer : layer);
+                    Vector3 beam = s < 2 ? new Vector3(Half * 2f + WallT * 2f, BeamH, WallT + 0.12f) : new Vector3(WallT + 0.12f, BeamH, Half * 2f + WallT * 2f);
+                    Box("Beam " + s, dir * (Half + WallT / 2f) + Vector3.up * (WallH + BeamH / 2f - 0.02f), beam, Look.Walls, true, false, layer);
+                    Vector3 corner = new Vector3(s % 2 == 0 ? 1f : -1f, 0f, s < 2 ? 1f : -1f) * (Half + WallT / 2f);
+                    Box("Post " + s, corner + Vector3.up * ((WallH + BeamH) / 2f), new Vector3(PostW, WallH + BeamH, PostW), Look.Walls, true, false, layer);
                 }
                 Box("Void", Vector3.up * (VoidSize / 2f - 10f), Vector3.one * VoidSize, Look.Void, true, false, layer);
+                _lampCount = 0;
+                _lit = -1;
+                Lamp(new Vector3(0f, WallH - 0.3f, 0f), 10f, 1.2f);
+#if !QUEST
+                float c = Half - 1.3f;
+                Lamp(new Vector3(c, WallH - 0.45f, c), 6f, 0.7f);
+                Lamp(new Vector3(-c, WallH - 0.45f, c), 6f, 0.7f);
+                Lamp(new Vector3(c, WallH - 0.45f, -c), 6f, 0.7f);
+                Lamp(new Vector3(-c, WallH - 0.45f, -c), 6f, 0.7f);
+#endif
                 Physics.SyncTransforms();
                 return true;
             }
@@ -298,9 +315,62 @@ namespace BotCore.Client
                 r.enabled = shown;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
-                r.sharedMaterial = Paint(name, c, name == "Void");
+                r.sharedMaterial = Skin(name, size, c);
             }
             return g;
+        }
+
+        static void Lamp(Vector3 at, float range, float strength)
+        {
+            if (_lampCount >= _lamps.Length) return;
+            try
+            {
+                GameObject go = new GameObject("Lamp " + _lampCount);
+                go.transform.SetParent(_root.transform, false);
+                go.transform.localPosition = at;
+                Light l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(1f, 0.8f, 0.58f, 1f);
+                l.intensity = strength;
+                l.range = range;
+                l.shadows = LightShadows.None;
+                go.SetActive(false);
+                _lamps[_lampCount++] = go.transform;
+            }
+            catch (Exception e)
+            {
+                Mod.Warn("sky-lamp", "A control room lamp could not be made: " + e.Message);
+            }
+        }
+
+        static void Lamps()
+        {
+            if (_root == null || _lampCount == 0) return;
+            int night = GameTimeManager.IsNight ? 1 : 0;
+            if (night == _lit) return;
+            _lit = night;
+            for (int i = 0; i < _lampCount; i++) if (_lamps[i] != null) _lamps[i].gameObject.SetActive(night == 1);
+            Mod.Ev("sky-lamps", "on=" + night + " lamps=" + _lampCount);
+        }
+
+        static Material Skin(string name, Vector3 size, Color c)
+        {
+            if (name != "Void")
+            {
+                bool floor = name == "Floor", wall = name.StartsWith("Wall");
+                string mat = wall ? Theme.Stone : Theme.Wood;
+                float u = Mathf.Max(size.x, size.z), v = floor ? Mathf.Min(size.x, size.z) : size.y;
+                float tile = floor ? 2f : wall ? 2.5f : 1.5f;
+                Material m = Theme.Tiled(mat, u / tile, v / tile, Tint(floor ? Prefs.Floor : Prefs.Walls, c), 0);
+                if (m != null) return m;
+            }
+            return Paint(name, c, name == "Void");
+        }
+
+        static Color Tint(string paint, Color c)
+        {
+            if (Look.IndexOf(Look.Paints, paint, 0) == 0) return new Color(1f, 0.9f, 0.78f, 1f);
+            return new Color(Mathf.Clamp01(c.r * 2.4f + 0.15f), Mathf.Clamp01(c.g * 2.4f + 0.15f), Mathf.Clamp01(c.b * 2.4f + 0.15f), 1f);
         }
 
         static Material Paint(string name, Color c, bool inner)

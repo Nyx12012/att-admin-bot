@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Console</title>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="panelpage">
+<header id="sitebar"></header>
+<main class="main page" id="main">
+  <header class="pagehead">
+    <span class="eyebrow">TavernPanel</span>
+    <h1 class="disp">Console</h1>
+    <p>Any console command, run as the server owner, with the raw reply. Up and down walk your history.</p>
+  </header>
+  <section class="sec" aria-labelledby="runHead">
+    <div class="sechead"><div><span class="eyebrow">Owner only</span><h2 class="disp" id="runHead">Run a command</h2></div></div>
+    <form class="row" id="form" autocomplete="off">
+      <label for="line">Command</label>
+      <input class="field" id="line" spellcheck="false" maxlength="1000" placeholder="player list">
+      <button type="submit" class="btn btn--primary" id="run">Run</button>
+      <button type="button" class="btn btn--sm" id="clear">Clear</button>
+    </form>
+  </section>
+  <section class="sec sec--last" aria-labelledby="outHead">
+    <div class="sechead"><div><span class="eyebrow">Replies</span><h2 class="disp" id="outHead">Output</h2></div></div>
+    <pre class="logbox" id="out" aria-live="polite"></pre>
+  </section>
+</main>
+<script src="/common.js"></script>
+<script src="/console.js"></script>
+</body>
+</html>

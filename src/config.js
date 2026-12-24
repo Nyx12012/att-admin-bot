@@ -81,6 +81,15 @@ function normalizeServer(s, i) {
   };
 }
 
+function panel() {
+  const port = Number(env('PANEL_PORT', '18791'));
+  return {
+    on: !/^(off|no|false|0)$/i.test(env('PANEL', 'on')),
+    host: env('PANEL_HOST', '127.0.0.1'),
+    port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 18791,
+  };
+}
+
 function load() {
   return {
     root,
@@ -89,6 +98,7 @@ function load() {
     discordToken: env('DISCORD_TOKEN'),
     ownerIds: env('BOT_OWNER_IDS').split(/[\s,]+/).filter(Boolean),
     servers: readServers(),
+    panel: panel(),
   };
 }
 

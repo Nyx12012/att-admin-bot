@@ -289,7 +289,7 @@ namespace BotCore.Client
             s.Root.transform.localRotation = Quaternion.LookRotation(-_out, _up);
             s.Root.transform.localScale = Vector3.one * k;
             Transform r = s.Root.transform;
-            Material bg = MenuPaint.Flat(BigMenu.Slate, MenuPaint.QueuePanel);
+            Material bg = Theme.Board(BigMenu.PanelBg, _w, _h, MenuPaint.QueuePanel);
             if (bg != null) MenuPaint.Quad(r, "Back", bg, _w, _h, Vector3.zero);
             Material strip = MenuPaint.Flat(BigMenu.Faces[BigMenu.TileCard], MenuPaint.QueueFace);
             float pitch = _h / (Rows + 2.4f), text = pitch * 0.42f;

@@ -8,6 +8,7 @@ const POUCH = 61648;
 const ATM = /^ATM Coin Bank/i;
 const ATM_METERS = 15;
 const MAX_ONLY = 10;
+const SHOW_ROWS = 12;
 
 function atLeast(text, major, minor) {
   const m = String(text || '').match(/^BotCore (\d+)\.(\d+)/);
@@ -485,9 +486,59 @@ class Economy {
     return { rows, refused: carried.refused, unpriced, capped: kinds.length > 0 && rows.length === 0 };
   }
 
+  needEverything(s) {
+    const m = String(s.botcore || '').match(/^BotCore (\d+)\.(\d+)/);
+    if (!m || Number(m[1]) < 1 || (Number(m[1]) === 1 && Number(m[2]) < 12)) throw new UserError('Selling everything needs BotCore 1.12.0 or newer on the game server.');
+  }
+
+  parseEverything(text) {
+    const m = String(text).match(/^everything (\d+) (.+)$/);
+    if (!m) throw new UserError(`The server answered in a way the bot does not understand: ${String(text).slice(0, 80)}. Is BotCore 1.12.0 or newer installed?`);
+    const kinds = m[2] === '-' ? [] : m[2].split('|').map((part) => {
+      const at = part.lastIndexOf('=');
+      const key = part.slice(0, at);
+      const c = key.indexOf(':');
+      return { hash: Number(key.slice(0, c)), raw: key.slice(c + 1), n: Number(part.slice(at + 1)) };
+    }).filter((k) => Number.isFinite(k.hash) && k.n > 0);
+    return { kept: Number(m[1]), kinds };
+  }
+
+  async planEverything(s, user, open) {
+    this.needEverything(s);
+    const carried = this.parseEverything(await s.value(`botcore everything "${user.username}" all`));
+    const byHash = new Map();
+    for (const e of open) byHash.set(e.hash, (byHash.get(e.hash) || []).concat(e));
+    const rows = [];
+    const used = new Map();
+    let left = 0;
+    let capped = false;
+    for (const k of carried.kinds) {
+      const list = byHash.get(k.hash) || [];
+      const entry = list.find((e) => e.material && e.material === materials.squash(k.raw)) || list.find((e) => !e.material);
+      if (!entry) {
+        left += k.n;
+        continue;
+      }
+      const key = this.sellKey(entry);
+      const n = Math.min(k.n, this.sellInfo(s, entry, user.username) - (used.get(key) || 0));
+      if (n <= 0) {
+        capped = true;
+        left += k.n;
+        continue;
+      }
+      used.set(key, (used.get(key) || 0) + n);
+      left += k.n - n;
+      const label = entry.material || k.raw === 'none' || !list.some((e) => e.material) ? entry.name : `${entry.name} (${materials.label(k.raw)})`;
+      rows.push({ entry, n, filter: materials.squash(k.raw), label });
+    }
+    rows.sort((a, b) => a.label.localeCompare(b.label));
+    return { rows, refused: 0, unpriced: [], capped: capped && rows.length === 0, left, kept: carried.kept };
+  }
+
   async sell(ctx, entries, wanted) {
-    const first = entries[0];
-    const title = first.base || first.name;
+    const every = entries === 'everything';
+    const first = every ? null : entries[0];
+    const title = every ? 'everything' : first.base || first.name;
     const s = ctx.needOnline();
     const doc = this.buyback(s);
     if (doc.paused) throw new UserError('The bot is not buying anything right now.');
@@ -495,14 +546,20 @@ class Economy {
     const user = await s.lookup(name);
     if (user.state !== 'online') throw new UserError('You have to be in game, carrying what you want to sell.');
     return this.lock(s, user.username, 'a sale', async () => {
-      const held = await this.rolesOf(ctx, user.username, { game: this.wantsGame(entries, s) });
-      const open = entries.filter((e) => this.allowed(e, held));
-      if (open.length === 0) throw new UserError(this.refusal(entries, held, 'sell', title));
+      const list = every ? Object.values(doc.items) : entries;
+      const held = await this.rolesOf(ctx, user.username, { game: this.wantsGame(list, s) });
+      const open = list.filter((e) => this.allowed(e, held));
+      if (open.length === 0) throw new UserError(every ? 'The bot buys nothing from you yet. See /sell list.' : this.refusal(entries, held, 'sell', title));
       await this.checkPlace(s, user);
       const rate = await this.rateOf(ctx, user.username, held);
-      const plan = await this.planSale(s, user, open, wanted);
+      const plan = every ? await this.planEverything(s, user, open) : await this.planSale(s, user, open, wanted);
       for (const r of plan.rows) r.unit = this.sellUnit(s, r.entry, rate);
-      const skipped = plan.unpriced.length ? ` The bot does not buy ${plan.unpriced.join(', ')}.` : '';
+      const skipped = every
+        ? `${plan.left ? ` ${plan.left} other item(s) the bot does not buy stay with you.` : ''}${plan.kept ? ' Bags and anything else that holds items stay with you.' : ''}`
+        : plan.unpriced.length ? ` The bot does not buy ${plan.unpriced.join(', ')}.` : '';
+      if (plan.rows.length === 0 && every) {
+        throw new UserError(plan.capped ? 'You hit today\'s limit for everything you carry that the bot buys.' : 'You carry nothing the bot buys. Hold it, or keep it on your belt, in your bag or in anything they hold.');
+      }
       if (plan.rows.length === 0) {
         if (plan.capped) throw new UserError(`You hit today's limit for ${title}.`);
         throw new UserError(plan.refused
@@ -513,12 +570,18 @@ class Economy {
       const count = plan.rows.reduce((sum, r) => sum + r.n, 0);
       if (offer > ATM_MAX - await this.coins(s, user)) throw new UserError(`That sale pays ${offer} coins, more than your ATM can hold. Sell fewer with amount.`);
       const what = (rows) => rows.map((r) => `${r.n} x ${r.label}`).join(', ');
+      const shown = plan.rows.slice(0, SHOW_ROWS);
+      const more = plan.rows.slice(SHOW_ROWS);
+      const rest = more.length ? `\nand ${more.length} more kind(s), ${more.reduce((sum, r) => sum + r.n, 0)} item(s): ${more.reduce((sum, r) => sum + r.n * r.unit, 0)}` : '';
       const text = plan.rows.length === 1
         ? `**${what(plan.rows)}** for **${offer} coins**`
-        : `${plan.rows.map((r) => `${r.n} x ${r.label} at ${r.unit}: ${r.n * r.unit}`).join('\n')}\n\nTotal **${offer} coins**`;
+        : `${shown.map((r) => `${r.n} x ${r.label} at ${r.unit}: ${r.n * r.unit}`).join('\n')}${rest}\n\nTotal **${offer} coins**`;
       const by = [...new Set(plan.rows.map((r) => this.priceFor(rate, r.entry.hash)).filter((p) => p.sellBy && p.sell !== 100).map((p) => p.sellBy))];
       const bonus = by.length ? ` ${by.join(', ')} price.` : '';
-      if (!(await ctx.confirm('Sell these?', `${text}, paid to your ATM.${bonus} The items are gone once you confirm.${skipped}`, { label: 'Sell', danger: false }))) return null;
+      const body = every
+        ? `**${count} item(s) for ${offer} coins**, paid to your ATM.${bonus}${skipped} The items are gone once you confirm.\n\n${plan.rows.length === 1 ? what(plan.rows) : text.slice(0, text.lastIndexOf('\n\nTotal'))}`
+        : `${text}, paid to your ATM.${bonus} The items are gone once you confirm.${skipped}`;
+      if (!(await ctx.confirm('Sell these?', body, { label: 'Sell', danger: false }))) return null;
       const row = this.open(s, { kind: 'sell', player: user.username, item: plan.rows.map((r) => r.label).join(', '), amount: count, coins: offer, state: 'taking items' });
       const sold = [];
       let pay = 0;
@@ -537,7 +600,7 @@ class Economy {
       }
       if (sold.length === 0) {
         this.close(s, row);
-        throw new UserError(`The ${title} is gone from your inventory, so nothing was sold.`);
+        throw new UserError(every ? 'Those items are gone from your inventory, so nothing was sold.' : `The ${title} is gone from your inventory, so nothing was sold.`);
       }
       const total = sold.reduce((sum, r) => sum + r.n, 0);
       this.update(s, row, { state: 'items taken, coins owed', amount: total, coins: pay });

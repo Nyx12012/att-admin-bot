@@ -15,7 +15,7 @@ namespace BotCore.Client
 {
     public class Mod : MelonMod
     {
-        public const string Version = "1.10.0";
+        public const string Version = "1.14.0";
         internal static MelonLogger.Instance Log;
 
         static readonly Dictionary<string, float> quietUntil = new Dictionary<string, float>();
@@ -57,6 +57,15 @@ namespace BotCore.Client
             Step("room", Room.Tick);
             Step("sky", Sky.Tick);
             Step("mirror", Mirror.Tick);
+            Step("signs", Signs.Tick);
+            Step("borders", Borders.Tick);
+            Step("show", Effects.Tick);
+        }
+
+        public override void OnLateUpdate()
+        {
+            if (!_on) return;
+            Step("badges-late", Badges.Late);
         }
 
         static void Step(string name, Action a)
@@ -131,6 +140,7 @@ namespace BotCore.Client
                 & Patch(h, AccessTools.Method(typeof(Alta.Meta.UI.Window), "FinishSwitch"), "TabletFinish", null, "the tablet page landing");
             if (!tablet) Mod.Log.Warning("The tablet pages could not hook in, so the bot bubble stays off.");
             if (!Patch(h, AccessTools.Method(typeof(SocialTablet), "FinishFadeIn"), null, "TabletFaded", "the tablet fade-in")) Mod.Log.Warning("Other players' tablets are found by a slower search instead.");
+            if (!Patch(h, AccessTools.Method(typeof(NameBoard), "Setup"), null, "NameUp", "the name boards")) Mod.Log.Warning("Job and staff icons stay off: the name boards could not hook in.");
             return ok && tablet;
         }
 
@@ -167,6 +177,12 @@ namespace BotCore.Client
         {
             try { BotTablet.OnStartup(__instance); }
             catch (Exception e) { Mod.Log.Error("The bot page could not join the tablet: " + e); }
+        }
+
+        static void NameUp(NameBoard __instance)
+        {
+            try { Badges.OnBoard(__instance); }
+            catch (Exception e) { Mod.Warn("nameboard", "An icon could not join a name board: " + e.Message); }
         }
 
         static void TabletFaded(SocialTablet __instance)

@@ -34,8 +34,8 @@ namespace BotCore.Client
         static readonly float[] Ranges = new float[] { 0f, 1000f, 200f, 50f };
         static readonly string[] RangeNames = new string[] { "Whole", "1 km", "200 m", "50 m" };
         static readonly Color MapTint = new Color(0.62f, 0.62f, 0.62f, 1f);
-        static readonly Color GridC = new Color(0.12f, 0.13f, 0.16f, 1f);
-        static readonly Color MapBg = new Color(0.035f, 0.04f, 0.05f, 1f);
+        static readonly Color GridC = new Color(0.25f, 0.18f, 0.11f, 1f);
+        static readonly Color MapBg = new Color(0.1f, 0.07f, 0.045f, 1f);
 
         sealed class Line
         {
@@ -78,13 +78,16 @@ namespace BotCore.Client
             internal readonly List<View> Back = new List<View>();
             internal bool Loading, Dirty;
             internal int Gen;
-            internal string Armed, Flash, LastDown, Note = "", RetryRoute;
+            internal string Armed, Flash, LastDown, Note = "", RetryRoute, Home;
             internal float ArmedUntil, FlashUntil, NoteUntil, RetryAt;
             internal int RetryAtRow, RetryHow, Retries;
             internal Color NoteColour = Color.white;
         }
 
         internal static bool IsOpen, SkyMode;
+        internal static string PlotName;
+        static Vector3 _plotAt;
+        static Quaternion _plotRot = Quaternion.identity;
         static bool _want;
         static readonly List<Board> Boards = new List<Board>();
         static readonly List<Dot> DotList = new List<Dot>();
@@ -119,6 +122,16 @@ namespace BotCore.Client
             _want = true;
         }
 
+        internal static void OpenPlot(string plot, Vector3 at, Quaternion rot)
+        {
+            if (IsOpen) Shut("plot board");
+            SkyMode = false;
+            PlotName = plot;
+            _plotAt = at;
+            _plotRot = rot;
+            _want = true;
+        }
+
         internal static void Repaint()
         {
             if (!IsOpen) return;
@@ -145,7 +158,8 @@ namespace BotCore.Client
             }
             Vector3 flat = pc.Head.position - _centre;
             flat.y = 0f;
-            if (!SkyMode && flat.sqrMagnitude > Leave * Leave && _arr == null)
+            float away = PlotName != null ? Leave + 1.5f : Leave;
+            if (!SkyMode && flat.sqrMagnitude > away * away && _arr == null)
             {
                 Shut("walked away");
                 return;
@@ -211,10 +225,11 @@ namespace BotCore.Client
                 return;
             }
             Menu m = Net.Current;
-            if (m == null || !m.Pages.Contains("players"))
+            if (m == null || (PlotName == null && !m.Pages.Contains("players")))
             {
-                Mod.Say("The control room is for staff who can open the Players page.");
+                Mod.Say(PlotName != null ? "The bot is not on this server right now." : "The control room is for staff who can open the Players page.");
                 Mod.Ev("room-refused", "why=no-players-page");
+                PlotName = null;
                 return;
             }
             if (!MenuPaint.Ready || !MenuText.Ready)
@@ -222,17 +237,19 @@ namespace BotCore.Client
                 Mod.Say("The control room cannot be drawn in this game version.");
                 return;
             }
-            TextRenderer donor = BotTablet.TextDonor();
+            TextRenderer donor = BotTablet.TextDonor() ?? Signs.Donor();
             if (donor == null)
             {
-                Mod.Say("Open the bot tablet first, then press Control room there.");
+                Mod.Say(PlotName != null ? "Open your bot tablet once, then touch the sign again." : "Open the bot tablet first, then press Control room there.");
                 Mod.Ev("room-refused", "why=no-tablet-text");
+                PlotName = null;
                 return;
             }
             Prefs.Load();
             MenuText.Hook();
             if (!MenuText.Measured) MenuText.Measure(donor);
             Aim(pc);
+            if (PlotName != null) _centre = _plotAt;
             FindMap(pc);
             if (!_rangeSet)
             {
@@ -266,7 +283,7 @@ namespace BotCore.Client
             foreach (Board b in Boards)
             {
                 names.Append(names.Length == 0 ? "" : ",").Append(b.Area);
-                if (b.Area != "map") Fetch(b, b.Area, 0, 0);
+                if (b.Area != "map") Fetch(b, b.Home ?? b.Area, 0, 0);
             }
             Mod.Ev("room-open", "boards=" + names + " mode=" + (SkyMode ? "walls" : "ring") + " scale=" + Look.BoardScale.ToString("0.0", CultureInfo.InvariantCulture)
                 + " map=" + (SkyMode ? Look.MapScale : Look.BoardScale).ToString("0.0", CultureInfo.InvariantCulture) + " moved=" + Prefs.Layout.Count + " hidden=" + Prefs.Hidden.Count);
@@ -283,6 +300,15 @@ namespace BotCore.Client
 
         static void Place()
         {
+            if (PlotName != null)
+            {
+                foreach (Board b in Boards)
+                {
+                    b.Root.transform.position = _plotAt;
+                    b.Root.transform.rotation = _plotRot;
+                }
+                return;
+            }
             if (SkyMode)
             {
                 PlaceWalls();
@@ -356,6 +382,7 @@ namespace BotCore.Client
             PlayerController pc = PlayerController.Current;
             if (pc == null || pc.Head == null) return;
             Aim(pc);
+            if (PlotName != null) _centre = _plotAt;
             Place();
             Mod.Ev("room-move", "why=again");
         }
@@ -369,6 +396,7 @@ namespace BotCore.Client
         {
             bool was = IsOpen;
             IsOpen = false;
+            PlotName = null;
             _arr = null;
             _dragHand = -1;
             Clear();
@@ -415,6 +443,15 @@ namespace BotCore.Client
         static void Build(TextRenderer donor, Menu m)
         {
             Clear();
+            if (PlotName != null)
+            {
+                Board pb = PageBoard(donor, "plots", 0, Look.BoardScale);
+                pb.Home = "plots/b?p=" + Uri.EscapeDataString(PlotName);
+                pb.Name = "Plot " + PlotName;
+                Show(pb.ById["move"], false);
+                Boards.Add(pb);
+                return;
+            }
             List<string> areas = new List<string>();
             if (SkyMode) foreach (string[] wall in WallAreas) areas.AddRange(wall);
             else areas.AddRange(RingAreas);
@@ -440,8 +477,8 @@ namespace BotCore.Client
             b.Touch.Width = W;
             b.Touch.Height = H;
             Transform r = b.Root.transform;
-            Material sm = MenuPaint.Flat(BigMenu.Slate, 2990);
-            if (sm != null) MenuPaint.Quad(r, "Slate", sm, W + 0.02f, H + 0.02f, new Vector3(0f, 0f, 0.002f));
+            Theme.Plank(r, "Slate", Theme.Wood, W + 0.02f, H + 0.02f, new Vector3(0f, 0f, 0.002f), 0.35f, new Color(0.78f, 0.68f, 0.58f, 1f), 2990, BigMenu.Slate);
+            Theme.Frame(r, W + 0.02f, H + 0.02f, 0.022f, 0.001f, 2991);
             Panel(r, "Panel Head", 0f, HeadY, W - 0.02f, 0.056f, BigMenu.PanelBg);
             Panel(r, "Panel Body", 0f, (BodyTop + PagerY - 0.03f) / 2f, W - 0.02f, BodyTop - PagerY + 0.03f, BigMenu.PanelBg);
             b.Title = Label(b, donor, "Title", TextAlignment.Left);
@@ -542,7 +579,7 @@ namespace BotCore.Client
 
         static void Panel(Transform r, string name, float x, float y, float w, float h, Color c)
         {
-            Material m = MenuPaint.Flat(c, MenuPaint.QueuePanel);
+            Material m = Theme.Board(c, w, h, MenuPaint.QueuePanel);
             if (m != null) MenuPaint.Quad(r, name, m, w, h, new Vector3(x, y, PanelZ));
         }
 
@@ -882,7 +919,7 @@ namespace BotCore.Client
                 b.Back.Clear();
                 b.Armed = null;
                 if (b.Area == "map") _mapAt = 0f;
-                else Fetch(b, b.Area, 0, 1);
+                else Fetch(b, b.Home ?? b.Area, 0, 1);
                 return;
             }
             if (b.Area == "map")

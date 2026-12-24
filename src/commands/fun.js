@@ -72,7 +72,7 @@ module.exports = {
         const { pos } = await s.position(name);
         if (!pos) throw new UserError(`Could not read where ${name} is.`);
         const height = ctx.opt('height') || 25;
-        const restored = await s.teleportToPoint(name, [pos[0], pos[1] + height, pos[2]]);
+        const restored = await s.teleportToPoint(name, [pos[0], pos[1] + height, pos[2]], { game: true });
         if (!restored) return ctx.warn('Flung, but check their home', `${name} was flung ${height} m up, but their respawn point could not be put back. Fix it with /home reset.`);
         return ctx.ok('Wheee', `${name} was flung ${height} m up.`);
       }
@@ -93,13 +93,13 @@ module.exports = {
         const target = ctx.player('target');
         const { pos } = await s.position(target);
         if (!pos) throw new UserError(`Could not read where ${target} is.`);
-        await s.teleportToPoint(name, [pos[0], pos[1] + 30, pos[2]]);
+        await s.teleportToPoint(name, [pos[0], pos[1] + 30, pos[2]], { game: true });
         return ctx.ok('Surprise', `${name} is falling onto ${target}.`);
       }
       case 'void': {
         const { pos } = await s.position(name);
         if (!pos) throw new UserError(`Could not read where ${name} is.`);
-        await s.teleportToPoint(name, [pos[0], -100, pos[2]]);
+        await s.teleportToPoint(name, [pos[0], -100, pos[2]], { game: true });
         return ctx.ok('Into the void', `${name} went under the world.`);
       }
       default:

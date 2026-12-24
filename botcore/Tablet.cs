@@ -50,6 +50,8 @@ namespace BotCore
         public const uint Answer = 2;
         public const uint View = 3;
         public const uint Mirror = 3;
+        public const uint Pic = 4;
+        public const uint Plots = 5;
         public const int MaxChars = 900;
 
         static ConnectionChannel _channel;
@@ -131,7 +133,7 @@ namespace BotCore
 
     public static class TabletHost
     {
-        static readonly string[] Order = new string[] { "shop", "sell", "me", "plots", "actions", "players", "spawn", "move", "cleanup", "server", "commands" };
+        static readonly string[] Order = new string[] { "shop", "sell", "me", "plots", "actions", "players", "spawn", "kits", "move", "cleanup", "server", "commands" };
         const string Blocked = "blocked";
         const string Off = "The bot tablet is off for you on this server.";
         const int RouteMax = 400;
@@ -150,6 +152,12 @@ namespace BotCore
             public bool Hello;
             public bool Routes;
             public bool Mirrors;
+            public bool Icons;
+            public bool Plots;
+            public bool Shows;
+            public int PlotStamp = -1;
+            public int PicStamp = -1;
+            public readonly Queue<string> PicQueue = new Queue<string>();
             public string Version = "";
             public string Sent;
             public int Waiting;
@@ -243,7 +251,7 @@ namespace BotCore
                 + "# Commands: every bot command, with the same rules as on Discord.\r\n"
                 + "shop = everyone\r\nsell = everyone\r\nme = everyone\r\nplots = everyone\r\nactions = everyone\r\n"
                 + "# Put !name on a line to keep one player off that page. blocked = names or roles turns the tablet off for them.\r\n"
-                + "players = owner, admin, moderator\r\nspawn = owner\r\nmove = owner, admin\r\ncleanup = owner, admin, moderator\r\n"
+                + "players = owner, admin, moderator\r\nspawn = owner\r\nkits = owner\r\nmove = owner, admin\r\ncleanup = owner, admin, moderator\r\n"
                 + "server = owner, admin\r\ncommands = owner, admin\r\nblocked = \r\n"
                 + "# room: who may be in the control room above the map. The server moves anyone else out, then kicks.\r\n"
                 + "# With no room line the room follows the players line.\r\n"
@@ -260,6 +268,7 @@ namespace BotCore
             d["actions"] = new List<string> { "everyone" };
             d["players"] = new List<string> { "owner", "admin", "moderator" };
             d["spawn"] = new List<string> { "owner" };
+            d["kits"] = new List<string> { "owner" };
             d["move"] = new List<string> { "owner", "admin" };
             d[Blocked] = new List<string>();
             d["cleanup"] = new List<string> { "owner", "admin", "moderator" };
@@ -319,6 +328,18 @@ namespace BotCore
                 if (m != null) return m;
             }
             return null;
+        }
+
+        public static List<Connection> ShowClients()
+        {
+            List<Connection> list = new List<Connection>();
+            foreach (KeyValuePair<Connection, Client> kv in Clients) if (kv.Value.Hello && kv.Value.Shows) list.Add(kv.Key);
+            return list;
+        }
+
+        public static List<string> Roles(Connection c)
+        {
+            return RolesOf(c);
         }
 
         static List<string> RolesOf(Connection c)
@@ -437,6 +458,26 @@ namespace BotCore
             foreach (Inbound m in inbound) Handle(m, now);
             foreach (KeyValuePair<int, string> r in replies) Deliver(r.Key, r.Value);
             Expire(now);
+            List<Connection> iconClients = new List<Connection>();
+            foreach (KeyValuePair<Connection, Client> kv in Clients) if (kv.Value.Hello && kv.Value.Icons) iconClients.Add(kv.Key);
+            IconRelay.Tick(iconClients);
+            int plotStamp = PlotGuard.Stamp, picStamp = IconRelay.PicStamp;
+            foreach (KeyValuePair<Connection, Client> kv in Clients)
+            {
+                Client cl = kv.Value;
+                if (!cl.Hello || !cl.Plots) continue;
+                if (cl.PicStamp != picStamp)
+                {
+                    cl.PicStamp = picStamp;
+                    foreach (string piece in IconRelay.PicsPieces()) TabletWire.Send(kv.Key, IconRelay.PicsKind, piece);
+                }
+                if (cl.PlotStamp != plotStamp)
+                {
+                    cl.PlotStamp = plotStamp;
+                    foreach (string piece in Pieces(PlotGuard.LinesFor(NameOf(kv.Key)))) TabletWire.Send(kv.Key, TabletWire.Plots, piece);
+                }
+                for (int i = 0; i < 6 && cl.PicQueue.Count > 0; i++) TabletWire.Send(kv.Key, IconRelay.PicKind, cl.PicQueue.Dequeue());
+            }
             if (now >= _nextMirror)
             {
                 _nextMirror = now + MirrorSeconds;
@@ -513,8 +554,19 @@ namespace BotCore
                 cl.Hello = true;
                 cl.Routes = Newer(m.Payload, 1, 6);
                 cl.Mirrors = Newer(m.Payload, 1, 9);
+                cl.Icons = Newer(m.Payload, 1, 11);
+                cl.Plots = Newer(m.Payload, 1, 12);
+                cl.Shows = Newer(m.Payload, 1, 13);
+                cl.PlotStamp = -1;
+                cl.PicStamp = -1;
                 cl.Version = CleanVersion(m.Payload);
                 SendMenu(m.Conn, cl, true);
+                if (cl.Icons) IconRelay.SendAll(m.Conn);
+                return;
+            }
+            if (m.Kind == TabletWire.Pic && cl.Hello && cl.Plots)
+            {
+                IconRelay.Want(cl.PicQueue, m.Payload);
                 return;
             }
             if (m.Kind == TabletWire.View && cl.Hello && cl.Mirrors)
@@ -802,6 +854,23 @@ namespace BotCore
             _selfRoles = list;
             _selfTest = who;
             return "mirror self " + who + " as " + (list.Count > 0 ? string.Join(",", list.ToArray()) : "-") + ", pages " + string.Join(",", PagesFor("", list, _rules).ToArray());
+        }
+
+        static List<string> Pieces(List<string> lines)
+        {
+            List<string> pieces = new List<string>();
+            StringBuilder b = new StringBuilder("full");
+            foreach (string l in lines)
+            {
+                if (b.Length + 1 + l.Length > TabletWire.MaxChars)
+                {
+                    pieces.Add(b.ToString());
+                    b = new StringBuilder("add");
+                }
+                b.Append("\n").Append(l);
+            }
+            pieces.Add(b.ToString());
+            return pieces;
         }
 
         static string CleanVersion(string v)

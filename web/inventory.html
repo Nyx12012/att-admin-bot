@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Inventory</title>
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/inventory.css">
+</head>
+<body class="panelpage">
+<header id="sitebar"></header>
+<main class="main page" id="main">
+  <header class="pagehead">
+    <span class="eyebrow">TavernPanel</span>
+    <h1 class="disp">Inventory</h1>
+    <p>See what a player carries, change it slot by slot, keep a backup, and put a backup back. A player who is offline shows their newest backup.</p>
+    <p><span class="tag" data-s="cold" id="state"><span class="lamp" data-s="cold"></span><span>Asking the game server...</span></span></p>
+  </header>
+
+  <div id="tools" hidden>
+    <section class="sec" aria-labelledby="whoHead">
+      <div class="sechead"><div><span class="eyebrow">Player</span><h2 class="disp" id="whoHead">Whose inventory</h2></div></div>
+      <div id="online" class="tabs" role="group" aria-label="Online players"><span class="tnone">Checking who is online...</span></div>
+      <form class="row invpick" id="pick" autocomplete="off">
+        <label for="name">Any player</label>
+        <input class="field" id="name" spellcheck="false" maxlength="32" placeholder="In-game name">
+        <button type="submit" class="btn btn--primary">Open</button>
+      </form>
+    </section>
+
+    <section class="sec" aria-labelledby="nowHead" id="nowSec" hidden>
+      <div class="sechead">
+        <div><span class="eyebrow">Now</span><h2 class="disp" id="nowHead">Carrying</h2></div>
+        <div class="sechead__end row">
+          <button type="button" class="btn btn--sm" id="reload">Refresh</button>
+          <button type="button" class="btn btn--sm" id="backup">Back up now</button>
+          <button type="button" class="btn btn--sm" id="unqueueNow" hidden>Call off waiting changes</button>
+        </div>
+      </div>
+      <p class="msg" id="nowMsg" aria-live="polite"></p>
+      <p class="note" id="editHint" hidden>Admins: press Edit on a slot to change its item or count, clear it or move it. Or drag one slot onto another to move or swap them. A backup is made before every change; for a player who is offline the change waits until they join.</p>
+      <div class="invgrid" id="now"></div>
+    </section>
+
+    <dialog id="edit" class="invedit" aria-labelledby="editHead">
+      <div class="invedit__body">
+        <h3 class="disp" id="editHead">Slot</h3>
+        <div class="inv invedit__now"><span class="inv__pic" id="editPic"></span><span class="inv__n" id="editNow">Empty</span><span class="inv__q"></span><span class="inv__s"></span></div>
+        <p class="msg" id="editMsg" aria-live="polite"></p>
+        <label for="find">Put in an item</label>
+        <div class="row">
+          <input class="field" id="find" spellcheck="false" maxlength="40" placeholder="Search items, like iron ingot">
+          <select class="field" id="group" aria-label="Item group"></select>
+        </div>
+        <div class="invpicker" id="results" role="listbox" aria-label="Items"></div>
+        <div class="row invedit__count">
+          <label for="count">How many</label>
+          <input class="field" type="number" id="count" min="1" max="999" value="1">
+          <span class="note" id="chosen">No item picked.</span>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn--primary" id="save" disabled>Put it in</button>
+          <button type="button" class="btn btn--crit" id="clear">Clear this slot</button>
+        </div>
+        <label for="moveTo">Or move what is here</label>
+        <div class="row">
+          <select class="field" id="moveTo"></select>
+          <button type="button" class="btn" id="doMove">Move or swap</button>
+        </div>
+        <div class="row invedit__end"><button type="button" class="btn btn--sm" id="close">Close</button></div>
+      </div>
+    </dialog>
+
+    <section class="sec" aria-labelledby="backHead" id="backSec" hidden>
+      <div class="sechead"><div><span class="eyebrow">Backups</span><h2 class="disp" id="backHead">Saved copies</h2></div></div>
+      <p class="msg" id="backMsg" aria-live="polite"></p>
+      <div class="tblwrap"><table class="tbl" id="backups"><thead><tr><th>When</th><th>Why</th><th class="r">Size</th><th>Look</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="sec sec--last" aria-labelledby="thenHead" id="thenSec" hidden>
+      <div class="sechead">
+        <div><span class="eyebrow">Backup</span><h2 class="disp" id="thenHead">A saved copy</h2></div>
+        <div class="sechead__end row" id="restoreRow">
+          <button type="button" class="btn btn--crit" id="restore">Put this back</button>
+          <button type="button" class="btn btn--sm" id="unqueue" hidden>Call off the queued restore</button>
+        </div>
+      </div>
+      <p class="msg" id="thenMsg" aria-live="polite"></p>
+      <div id="change" class="invchange"></div>
+      <div class="invgrid" id="then"></div>
+    </section>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/inventory.js"></script>
+</body>
+</html>

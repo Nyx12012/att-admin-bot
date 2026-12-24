@@ -9,10 +9,10 @@ namespace BotCore.Client
 {
     internal static class Prefs
     {
-        internal static bool Handles = true, Compass = true, OwnAxes, Snap, Pinned, Buzz = true, FistPress;
+        internal static bool Handles = true, Compass = true, OwnAxes, Snap, Buzz = true, FistPress;
         internal static float Step = 0.5f, Angle = 45f;
         internal static string Room = "";
-        internal static string Theme = "night", Accent = "gold", Bright = "normal", TabletInk = "ice", Floor = "navy", Walls = "navy", VoidPaint = "navy";
+        internal static string Theme = "oak", Accent = "gold", Bright = "normal", TabletInk = "ice", Floor = "natural", Walls = "natural", VoidPaint = "natural";
         internal static int BoardSize = 1, MapSize = 1;
         internal static readonly List<string> Hidden = new List<string>();
         internal static readonly Dictionary<string, string> Layout = new Dictionary<string, string>();
@@ -56,7 +56,6 @@ namespace BotCore.Client
                 case "buttons": Compass = v != "look"; break;
                 case "handle axes": OwnAxes = v == "own"; break;
                 case "snap": Snap = v == "on"; break;
-                case "menu": Pinned = v == "pinned"; break;
                 case "buzz": Buzz = v != "off"; break;
                 case "fist presses": FistPress = v == "yes"; break;
                 case "room": Room = v; break;
@@ -109,7 +108,6 @@ namespace BotCore.Client
                 b.Append("buttons = ").Append(Compass ? "compass" : "look").Append('\n');
                 b.Append("handle axes = ").Append(OwnAxes ? "own" : "world").Append('\n');
                 b.Append("snap = ").Append(Snap ? "on" : "off").Append('\n');
-                b.Append("menu = ").Append(Pinned ? "pinned" : "tablet").Append('\n');
                 b.Append("buzz = ").Append(Buzz ? "on" : "off").Append('\n');
                 b.Append("fist presses = ").Append(FistPress ? "yes" : "no").Append('\n');
                 b.Append("step = ").Append(Step.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
@@ -140,7 +138,6 @@ namespace BotCore.Client
             Compass = true;
             OwnAxes = false;
             Snap = false;
-            Pinned = false;
             Buzz = true;
             FistPress = false;
             Step = 0.5f;
@@ -149,7 +146,7 @@ namespace BotCore.Client
 
         internal static void LookDefaults()
         {
-            Theme = "night";
+            Theme = "oak";
             Accent = "gold";
             Bright = "normal";
             TabletInk = "ice";
@@ -157,9 +154,9 @@ namespace BotCore.Client
 
         internal static void RoomDefaults()
         {
-            Floor = "navy";
-            Walls = "navy";
-            VoidPaint = "navy";
+            Floor = "natural";
+            Walls = "natural";
+            VoidPaint = "natural";
             BoardSize = 1;
             MapSize = 1;
         }
@@ -167,7 +164,7 @@ namespace BotCore.Client
         internal static string Line()
         {
             return "handles=" + (Handles ? 1 : 0) + " buttons=" + (Compass ? "compass" : "look") + " axes=" + (OwnAxes ? "own" : "world") + " snap=" + (Snap ? 1 : 0)
-                + " menu=" + (Pinned ? "pinned" : "tablet") + " buzz=" + (Buzz ? 1 : 0) + " fist=" + (FistPress ? 1 : 0)
+                + " buzz=" + (Buzz ? 1 : 0) + " fist=" + (FistPress ? 1 : 0)
                 + " step=" + Step.ToString("0.###", CultureInfo.InvariantCulture) + " angle=" + Angle.ToString("0.#", CultureInfo.InvariantCulture);
         }
     }

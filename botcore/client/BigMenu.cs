@@ -13,9 +13,10 @@ namespace BotCore.Client
         const float Ahead = 0.50f, BelowEyes = 0.12f, Tilt = 12f;
         const float KbAhead = 0.32f, KbBelowEyes = 0.56f, KbTilt = 45f;
         const float WalkAway = 3f;
-        const float Scale = 0.8f, Lift = 0.03f, Behind = 0.15f, KbFront = 0.06f, Dead = 0.03f, DeadDeg = 5f;
+        const float Scale = 0.8f;
         const int ItemMax = 9999, PrefabMax = 5;
-        const float KbGap = 0.03f, KbDrop = 0.05f, KbCatch = 0.3f;
+        const float GripW = 0.05f, GripH = 0.16f, GripGap = 0.012f, BarX = W / 2f + GripGap + GripW / 2f, GripReach = 0.08f, GripClose = 0.6f, GripOpen = 0.35f;
+        const float Away = 1.5f, AwayDeg = 60f;
         const float TextZ = -0.009f, PictureZ = -0.008f, ShineZ = -0.0075f, FaceZ = -0.007f, FrameZ = -0.006f, ShadowZ = -0.005f, PanelZ = -0.003f;
         const float Sink = 0.003f, Edge = 0.002f, Drop = 0.0045f, ShineH = 0.0035f;
         const float PadText = 0.018f, SmallText = 0.0135f, TitleText = 0.03f, StatusText = 0.016f, DirText = 0.016f;
@@ -24,25 +25,26 @@ namespace BotCore.Client
         const float LeftX = -0.1475f, LeftW = 0.581f, PanelX = 0.309f, PanelW = 0.258f, PanelTop = 0.236f, PanelBottom = -0.272f, HeadY = 0.272f, RowY = 0.162f, PagerY = -0.243f;
         internal const int Plain = 0, Primary = 1, Danger = 2, Field = 3, TileCard = 4, TabRole = 5;
 
-        internal static Color Slate = new Color(0.03f, 0.03f, 0.035f, 1f);
-        internal static Color PanelBg = new Color(0.078f, 0.084f, 0.1f, 1f);
+        internal static Color Slate = new Color(0.16f, 0.1f, 0.06f, 1f);
+        internal static Color PanelBg = new Color(0.2f, 0.13f, 0.08f, 1f);
         internal static readonly Color ShadowC = new Color(0f, 0f, 0f, 0.75f);
-        internal static Color StripC = new Color(0.06f, 0.064f, 0.078f, 1f);
-        internal static readonly Color[] Faces = new Color[] { new Color(0.18f, 0.2f, 0.25f, 1f), new Color(0.12f, 0.34f, 0.17f, 1f), new Color(0.34f, 0.11f, 0.11f, 1f), new Color(0.04f, 0.045f, 0.055f, 1f), new Color(0.13f, 0.14f, 0.17f, 1f), new Color(0.12f, 0.13f, 0.16f, 1f) };
-        internal static readonly Color[] Frames = new Color[] { new Color(0.34f, 0.37f, 0.45f, 1f), new Color(0.33f, 0.68f, 0.38f, 1f), new Color(0.66f, 0.27f, 0.25f, 1f), new Color(0.32f, 0.35f, 0.43f, 1f), new Color(0.25f, 0.27f, 0.33f, 1f), new Color(0.26f, 0.28f, 0.34f, 1f) };
-        internal static readonly Color[] Shines = new Color[] { new Color(0.3f, 0.33f, 0.4f, 1f), new Color(0.22f, 0.5f, 0.28f, 1f), new Color(0.5f, 0.19f, 0.18f, 1f), new Color(0.04f, 0.045f, 0.055f, 1f), new Color(0.2f, 0.22f, 0.27f, 1f), new Color(0.18f, 0.2f, 0.24f, 1f) };
-        internal static Color FaceDim = new Color(0.1f, 0.105f, 0.12f, 1f);
-        internal static Color FrameDim = new Color(0.19f, 0.2f, 0.23f, 1f);
-        internal static readonly Color FrameDown = new Color(0.92f, 0.92f, 0.95f, 1f);
+        internal static Color StripC = new Color(0.13f, 0.085f, 0.05f, 1f);
+        internal static readonly Color[] Faces = new Color[] { new Color(0.4f, 0.27f, 0.16f, 1f), new Color(0.25f, 0.36f, 0.16f, 1f), new Color(0.5f, 0.18f, 0.12f, 1f), new Color(0.12f, 0.08f, 0.05f, 1f), new Color(0.3f, 0.2f, 0.12f, 1f), new Color(0.27f, 0.18f, 0.11f, 1f) };
+        internal static readonly Color[] Frames = new Color[] { new Color(0.62f, 0.48f, 0.26f, 1f), new Color(0.48f, 0.66f, 0.3f, 1f), new Color(0.78f, 0.36f, 0.25f, 1f), new Color(0.45f, 0.34f, 0.2f, 1f), new Color(0.5f, 0.38f, 0.22f, 1f), new Color(0.48f, 0.36f, 0.21f, 1f) };
+        internal static readonly Color[] Shines = new Color[] { new Color(0.5f, 0.35f, 0.21f, 1f), new Color(0.33f, 0.47f, 0.22f, 1f), new Color(0.62f, 0.24f, 0.16f, 1f), new Color(0.12f, 0.08f, 0.05f, 1f), new Color(0.38f, 0.26f, 0.16f, 1f), new Color(0.35f, 0.24f, 0.15f, 1f) };
+        internal static Color FaceDim = new Color(0.2f, 0.14f, 0.09f, 1f);
+        internal static Color FrameDim = new Color(0.32f, 0.25f, 0.16f, 1f);
+        internal static readonly Color FrameDown = new Color(0.98f, 0.9f, 0.7f, 1f);
         internal static Color FramePick = new Color(1f, 0.78f, 0.25f, 1f);
-        internal static Color FaceDown = new Color(0.03f, 0.03f, 0.035f, 1f);
+        internal static Color FaceDown = new Color(0.1f, 0.065f, 0.04f, 1f);
         internal static Color FaceOn = new Color(0.4f, 0.29f, 0.07f, 1f);
         internal static Color ShineOn = new Color(0.62f, 0.48f, 0.16f, 1f);
-        internal static readonly Color Ink = Color.white;
-        internal static readonly Color Grey = new Color(0.6f, 0.6f, 0.62f, 1f);
+        internal static readonly Color Ink = new Color(0.98f, 0.93f, 0.82f, 1f);
+        internal static readonly Color Grey = new Color(0.76f, 0.68f, 0.56f, 1f);
         internal static Color Gold = new Color(1f, 0.85f, 0.35f, 1f);
         internal static readonly Color Bad = new Color(1f, 0.5f, 0.45f, 1f);
         internal static readonly Color Good = new Color(0.6f, 1f, 0.6f, 1f);
+        static readonly Color GripC = new Color(0.36f, 0.27f, 0.18f, 1f), GripLitC = new Color(0.98f, 0.8f, 0.36f, 1f);
 
         static readonly int[] Amounts = new int[] { 1, 10, 50, 100, 500 };
         static readonly string[] CountPads = new string[] { "count:-", "count:val", "count:+" };
@@ -66,7 +68,7 @@ namespace BotCore.Client
         static readonly float[] CompassW = new float[] { 0.08f, 0.056f, 0.08f, 0.056f, 0.056f, 0.056f, 0.058f, 0.058f, 0.058f, 0.058f };
         static readonly string[][] SetPages = new string[][]
         {
-            new string[] { "set:handles", "set:buttons", "set:axes", "set:snap", "set:menu", "set:buzz", "set:fist", "set:reset" },
+            new string[] { "set:handles", "set:buttons", "set:axes", "set:snap", "set:buzz", "set:fist", "set:reset" },
             new string[] { "set:theme", "set:accent", "set:bright", "set:ink", "set:lookreset" },
             new string[] { "set:floor", "set:walls", "set:void", "set:boards", "set:map", "set:hidden", "set:layout", "set:roomreset" },
         };
@@ -120,10 +122,14 @@ namespace BotCore.Client
         static TouchScreenKeyboard _kb, _template;
         static MenuKeys _keys;
         static bool _kbShown;
-        static Vector3 _kbOffsetPos, _kbWantPos, _kbAt;
-        static Quaternion _kbOffsetRot, _kbWantRot, _kbRotAt;
-        static bool _kbWantSet, _kbPlaced, _kbChase;
         static float _kbHalf = 0.25f;
+        static string _polled = "";
+        static readonly bool[] GripClosed = new bool[] { true, true };
+        static readonly Transform[] GripBars = new Transform[2];
+        static int _holder = -1;
+        static Vector3 _heldPos;
+        static Quaternion _heldRot = Quaternion.identity;
+        static bool _gripLit;
         internal static Action<JObject> TypedTo;
         static readonly Dictionary<string, MenuPad> Pads = new Dictionary<string, MenuPad>();
         static readonly List<MenuPad> PadList = new List<MenuPad>();
@@ -146,9 +152,7 @@ namespace BotCore.Client
         static int _page;
         static Thing _selected;
         static int _amountValue = 1;
-        static bool _pinned, _chasing, _autoPick;
-        static Renderer[] _tabletLooks;
-        static SocialTablet _tabletFor;
+        static bool _autoPick;
         static uint _findHash;
         static float _removeUntil;
 
@@ -208,11 +212,10 @@ namespace BotCore.Client
                 if (IsOpen)
                 {
                     Switch(TabOf(w));
-                    if (_pinned && BotTablet.Local != null)
+                    if (_holder < 0 && OutOfView())
                     {
-                        _pinned = false;
-                        _chasing = true;
-                        Mod.Ev("menu-pin", "on=0 why=tablet");
+                        Home();
+                        Mod.Ev("menu-home", "why=called");
                     }
                 }
                 else Open(TabOf(w));
@@ -224,18 +227,18 @@ namespace BotCore.Client
                 Shut("gone");
                 return;
             }
-            if (!_pinned && !Follow(Time.unscaledDeltaTime, false))
-            {
-                Shut("tablet away");
-                return;
-            }
-            if ((pc.Head.position - _root.transform.position).sqrMagnitude > WalkAway * WalkAway)
+            Grips(pc);
+            if (_holder < 0 && (pc.Head.position - _root.transform.position).sqrMagnitude > WalkAway * WalkAway)
             {
                 Shut("walked away");
                 return;
             }
             if (_kbShown && (_kb == null || !ReferenceEquals(_kb.CurrentUser, _keys))) _kbShown = false;
-            if (_kbShown) Ride();
+            if (_kbShown)
+            {
+                Ride();
+                Poll();
+            }
             Fingers(pc, now);
             Handles.Tick(pc, _tab == 2 && _pick != null ? _pick.Id : 0u, _pick != null ? _pick.Hash : 0u, _pick != null ? _pick.Name : "");
             Settle();
@@ -318,13 +321,9 @@ namespace BotCore.Client
             _seenRebuilds = MenuText.Rebuilds;
             _refreshAt = Time.unscaledTime + 0.4f;
             _refreshAt2 = Time.unscaledTime + 2f;
-            _pinned = false;
-            _tabletLooks = null;
-            if (Prefs.Pinned || !Follow(0f, true) || (pc.Head.position - _root.transform.position).sqrMagnitude > WalkAway * WalkAway)
-            {
-                _pinned = true;
-                Home();
-            }
+            _holder = -1;
+            GripClosed[0] = GripClosed[1] = true;
+            Home();
             _root.SetActive(true);
             _tab = -1;
             Switch(tab);
@@ -347,111 +346,26 @@ namespace BotCore.Client
             Vector3 eyes;
             Quaternion facing;
             Frame(pc, out eyes, out facing);
+            _holder = -1;
             _root.transform.position = eyes + facing * new Vector3(0f, -BelowEyes, Ahead);
             _root.transform.rotation = facing * Quaternion.Euler(Tilt, 0f, 0f);
-            Quaternion back = Quaternion.Inverse(_root.transform.rotation);
-            Vector3 kbPos = eyes + facing * new Vector3(0f, -KbBelowEyes, KbAhead);
-            Quaternion kbRot = facing * Quaternion.Euler(KbTilt, 0f, 0f);
-            _kbOffsetPos = back * (kbPos - _root.transform.position);
-            _kbOffsetRot = back * kbRot;
-            _kbWantSet = false;
             if (_kbShown) Ride();
         }
 
-        static bool Target(out Vector3 pos, out Quaternion rot, out Vector3 kbPos, out Quaternion kbRot)
+        static bool OutOfView()
         {
-            pos = kbPos = Vector3.zero;
-            rot = kbRot = Quaternion.identity;
             PlayerController pc = PlayerController.Current;
-            SocialTablet t = BotTablet.Local;
-            if (pc == null || pc.Head == null || t == null) return false;
-            if (_tabletFor != t || _tabletLooks == null)
-            {
-                _tabletFor = t;
-                _tabletLooks = t.GetComponentsInChildren<Renderer>(false);
-            }
-            Bounds b = new Bounds();
-            bool any = false;
-            foreach (Renderer r in _tabletLooks)
-            {
-                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                if (!any) b = r.bounds;
-                else b.Encapsulate(r.bounds);
-                any = true;
-            }
-            if (!any) return false;
-            Vector3 away = Vector3.ProjectOnPlane(b.center - pc.Head.position, Vector3.up);
-            if (away.sqrMagnitude < 0.0004f) away = Vector3.ProjectOnPlane(pc.Head.forward, Vector3.up);
-            if (away.sqrMagnitude < 0.0004f) away = Vector3.forward;
-            away.Normalize();
-            Quaternion yaw = Quaternion.LookRotation(away, Vector3.up);
-            rot = yaw * Quaternion.Euler(Tilt, 0f, 0f);
-            pos = new Vector3(b.center.x, b.max.y + Lift + H * Scale / 2f, b.center.z) + away * Behind;
-            Vector3 look = Vector3.ProjectOnPlane(pc.Head.forward, Vector3.up);
-            if (look.sqrMagnitude < 0.0004f) look = away;
-            look.Normalize();
-            float side = Vector3.Dot(b.center - pc.Head.position, Vector3.Cross(Vector3.up, look)) > 0.02f ? -1f : 1f;
-            Vector3 right = Vector3.Cross(Vector3.up, away);
-            float half = Mathf.Abs(b.extents.x * right.x) + Mathf.Abs(b.extents.z * right.z);
-            kbPos = b.center + right * side * (half + KbGap + _kbHalf) + Vector3.down * KbDrop;
-            Vector3 kbAway = Vector3.ProjectOnPlane(kbPos - pc.Head.position, Vector3.up);
-            if (kbAway.sqrMagnitude < 0.0004f) kbAway = away;
-            kbRot = Quaternion.LookRotation(kbAway.normalized, Vector3.up) * Quaternion.Euler(KbTilt, 0f, 0f);
-            return true;
+            if (pc == null || pc.Head == null || _root == null) return false;
+            Vector3 to = _root.transform.position - pc.Head.position;
+            return to.magnitude > Away || Vector3.Angle(pc.Head.forward, to) > AwayDeg;
         }
 
-        static bool Follow(float dt, bool snap)
+        static void KbPlace(out Vector3 pos, out Quaternion rot)
         {
-            Vector3 pos, kbPos;
-            Quaternion rot, kbRot;
-            if (_root == null || !Target(out pos, out rot, out kbPos, out kbRot)) return false;
+            Quaternion back = Quaternion.Inverse(Quaternion.Euler(Tilt, 0f, 0f));
             Transform r = _root.transform;
-            float dist = Vector3.Distance(r.position, pos), ang = Quaternion.Angle(r.rotation, rot);
-            if (snap || dist > 1f)
-            {
-                r.position = pos;
-                r.rotation = rot;
-                _chasing = false;
-            }
-            else
-            {
-                if (!_chasing && (dist > Dead || ang > DeadDeg)) _chasing = true;
-                if (_chasing)
-                {
-                    float k = 1f - Mathf.Exp(-12f * dt);
-                    r.position = Vector3.Lerp(r.position, pos, k);
-                    r.rotation = Quaternion.Slerp(r.rotation, rot, k);
-                    if (dist < 0.003f && ang < 0.5f) _chasing = false;
-                }
-            }
-            Quaternion back = Quaternion.Inverse(rot);
-            _kbOffsetPos = back * (kbPos - pos);
-            _kbOffsetRot = back * kbRot;
-            _kbWantPos = kbPos;
-            _kbWantRot = kbRot;
-            _kbWantSet = true;
-            if (_kbShown) Ride();
-            return true;
-        }
-
-        static float FollowError()
-        {
-            Vector3 pos, kbPos;
-            Quaternion rot, kbRot;
-            if (_root == null || !Target(out pos, out rot, out kbPos, out kbRot)) return -1f;
-            return Vector3.Distance(_root.transform.position, pos);
-        }
-
-        static void KbWant(out Vector3 p, out Quaternion q)
-        {
-            if (!_pinned && _kbWantSet)
-            {
-                p = _kbWantPos;
-                q = _kbWantRot;
-                return;
-            }
-            p = _root.transform.position + _root.transform.rotation * _kbOffsetPos;
-            q = _root.transform.rotation * _kbOffsetRot;
+            pos = r.position + r.rotation * (back * new Vector3(0f, BelowEyes - KbBelowEyes, KbAhead - Ahead));
+            rot = r.rotation * back * Quaternion.Euler(KbTilt, 0f, 0f);
         }
 
         static void Ride()
@@ -459,28 +373,89 @@ namespace BotCore.Client
             if (_kb == null || _root == null) return;
             Vector3 p;
             Quaternion q;
-            KbWant(out p, out q);
-            if (!_kbPlaced)
+            KbPlace(out p, out q);
+            _kb.transform.position = p;
+            _kb.transform.rotation = q;
+        }
+
+        static void Poll()
+        {
+            if (_kb == null) return;
+            string now = _kb.Input ?? "";
+            if (now == _polled) return;
+            OnTyped(now);
+        }
+
+        static Transform GripOf(Controller c)
+        {
+            if (c == null) return null;
+            try { return c.GripPoint != null ? c.GripPoint : c.transform; }
+            catch (Exception) { return null; }
+        }
+
+        static Vector3 Bar(int side)
+        {
+            return _root.transform.TransformPoint(new Vector3(side == 0 ? -BarX : BarX, 0f, FrameZ));
+        }
+
+        static float ToBar(Vector3 p, int side)
+        {
+            Transform r = _root.transform;
+            float x = side == 0 ? -BarX : BarX;
+            Vector3 a = r.TransformPoint(new Vector3(x, -GripH / 2f, FrameZ)), ab = r.TransformPoint(new Vector3(x, GripH / 2f, FrameZ)) - a;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+            return Vector3.Distance(p, a + ab * t);
+        }
+
+        static void Grips(PlayerController pc)
+        {
+            bool near = false;
+            for (int hand = 0; hand < 2; hand++)
             {
-                _kbAt = p;
-                _kbRotAt = q;
-                _kbPlaced = true;
-                _kbChase = false;
-            }
-            else
-            {
-                float d = Vector3.Distance(_kbAt, p);
-                if (!_kbChase && (d > KbCatch || Quaternion.Angle(_kbRotAt, q) > 30f)) _kbChase = true;
-                if (_kbChase)
+                Controller c = Hands.Of(pc, hand);
+                Transform g = GripOf(c);
+                bool was = GripClosed[hand];
+                bool closed = Hands.Grip(c) >= (was ? GripOpen : GripClose);
+                GripClosed[hand] = closed;
+                bool busy = Hands.Holding(c);
+                if (_holder == hand)
                 {
-                    float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
-                    _kbAt = Vector3.Lerp(_kbAt, p, k);
-                    _kbRotAt = Quaternion.Slerp(_kbRotAt, q, k);
-                    if (d < 0.005f) _kbChase = false;
+                    if (!closed || busy || g == null)
+                    {
+                        _holder = -1;
+                        Mod.Ev("menu-move", "done=1 at=" + V(_root.transform.position));
+                    }
+                    continue;
+                }
+                if (g == null || busy || Handles.Dragging || Math.Min(ToBar(g.position, 0), ToBar(g.position, 1)) > GripReach) continue;
+                near = true;
+                if (_holder >= 0 || was || !closed) continue;
+                _holder = hand;
+                Quaternion back = Quaternion.Inverse(g.rotation);
+                _heldPos = back * (_root.transform.position - g.position);
+                _heldRot = back * _root.transform.rotation;
+                Hands.Buzz(pc, hand);
+                Mod.Ev("menu-move", "hand=" + (hand == 0 ? "left" : "right"));
+            }
+            if (_holder >= 0)
+            {
+                near = true;
+                Transform hold = GripOf(Hands.Of(pc, _holder));
+                if (hold != null)
+                {
+                    _root.transform.position = hold.position + hold.rotation * _heldPos;
+                    _root.transform.rotation = hold.rotation * _heldRot;
                 }
             }
-            _kb.transform.position = _kbAt;
-            _kb.transform.rotation = _kbRotAt;
+            if (near == _gripLit) return;
+            _gripLit = near;
+            Material m = MenuPaint.Flat(near ? GripLitC : GripC, MenuPaint.QueueFrame);
+            if (m == null) return;
+            foreach (Transform b in GripBars)
+            {
+                MeshRenderer mr = b == null ? null : b.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = m;
+            }
         }
 
         internal static void Close()
@@ -492,6 +467,7 @@ namespace BotCore.Client
         {
             bool was = IsOpen;
             IsOpen = false;
+            _holder = -1;
             Handles.Hide();
             HideKeyboard();
             if (_root != null) _root.SetActive(false);
@@ -509,7 +485,6 @@ namespace BotCore.Client
             foreach (Collider c in Unsolid) if (c != null) c.enabled = true;
             Unsolid.Clear();
             _kbShown = false;
-            _kbPlaced = false;
         }
 
         internal static void CaptureTemplate()
@@ -603,12 +578,15 @@ namespace BotCore.Client
             _panelLeft = Panel(r, "Panel Left", LeftX, bodyY, LeftW + 0.024f, bodyH);
             _panelRight = Panel(r, "Panel Right", PanelX, bodyY, PanelW + 0.024f, bodyH);
             _panelWide = Panel(r, "Panel Wide", 0f, bodyY, W - 0.02f, bodyH);
+            _gripLit = false;
+            Material bar = MenuPaint.Flat(GripC, MenuPaint.QueueFrame);
+            for (int i = 0; i < 2 && bar != null; i++) GripBars[i] = MenuPaint.Quad(r, i == 0 ? "Grip L" : "Grip R", bar, GripW, GripH, new Vector3(i == 0 ? -BarX : BarX, 0f, FrameZ));
             _title = Label(donor, textRot, "Title", TextAlignment.Left);
             _status = Label(donor, textRot, "Status", TextAlignment.Left);
             _pageText = Label(donor, textRot, "Page", TextAlignment.Center);
 
             AddPad(donor, textRot, "mark", 0.14f, HeadY, 0.08f, 0.04f);
-            AddPad(donor, textRot, "pin", 0.255f, HeadY, 0.13f, 0.04f);
+            AddPad(donor, textRot, "here", 0.255f, HeadY, 0.13f, 0.04f);
             AddPad(donor, textRot, "close", 0.384f, HeadY, 0.108f, 0.04f).Role = Danger;
             AddPad(donor, textRot, "tab:prefab", -0.373f, 0.212f, 0.13f, 0.04f).Role = TabRole;
             AddPad(donor, textRot, "tab:item", -0.233f, 0.212f, 0.13f, 0.04f).Role = TabRole;
@@ -774,7 +752,7 @@ namespace BotCore.Client
 
         static Transform Panel(Transform r, string name, float x, float y, float w, float h)
         {
-            Material m = MenuPaint.Flat(PanelBg, MenuPaint.QueuePanel);
+            Material m = Theme.Board(PanelBg, w, h, MenuPaint.QueuePanel);
             return m == null ? null : MenuPaint.Quad(r, name, m, w, h, new Vector3(x, y, PanelZ));
         }
 
@@ -855,7 +833,7 @@ namespace BotCore.Client
                 Transform tip = null;
                 try { tip = f.GetFingerTip(hand == 0); }
                 catch (Exception) { }
-                Vector3 p = tip == null ? new Vector3(0f, 0f, 1000f) : _root.transform.InverseTransformPoint(tip.position);
+                Vector3 p = tip == null || hand == _holder ? new Vector3(0f, 0f, 1000f) : _root.transform.InverseTransformPoint(tip.position);
                 if (tip != null && !Hands.CanPress(pc, hand))
                 {
                     if (Touch.Covers(p.x, p.y, p.z) && now >= _fistSaid)
@@ -948,17 +926,11 @@ namespace BotCore.Client
             MenuPad pad;
             if (Pads.TryGetValue(id, out pad) && !pad.Shown) return;
             if (id == "close") { Shut("close"); return; }
-            if (id == "pin")
+            if (id == "here")
             {
-                _pinned = !_pinned;
-                _chasing = !_pinned;
-                if (!_pinned && BotTablet.Local == null)
-                {
-                    _pinned = true;
-                    Home();
-                }
-                Mod.Ev("menu-pin", "on=" + (_pinned ? 1 : 0));
-                Say(_pinned ? "Pinned here. Tap Pinned to put it back on your tablet." : "Back on your tablet.", Grey);
+                Home();
+                Mod.Ev("menu-home", "why=pad");
+                Say("Back in front of you. Hold a side bar to move it.", Grey);
                 return;
             }
             if (id == "mark")
@@ -1164,7 +1136,6 @@ namespace BotCore.Client
                 case "set:buttons": Prefs.Compass = !Prefs.Compass; break;
                 case "set:axes": Prefs.OwnAxes = !Prefs.OwnAxes; break;
                 case "set:snap": Prefs.Snap = !Prefs.Snap; break;
-                case "set:menu": Prefs.Pinned = !Prefs.Pinned; break;
                 case "set:buzz": Prefs.Buzz = !Prefs.Buzz; break;
                 case "set:fist": Prefs.FistPress = !Prefs.FistPress; break;
                 case "set:reset":
@@ -1281,12 +1252,13 @@ namespace BotCore.Client
             if (_keys == null) _keys = new MenuKeys();
             Vector3 pos;
             Quaternion rot;
-            KbWant(out pos, out rot);
+            KbPlace(out pos, out rot);
             TouchScreenKeyboard.Get(pos, rot, _keys);
             _kb = TouchScreenKeyboard.Instance;
             try { _kb.EventSetUpNewKeyboard(0); }
             catch (Exception e) { Mod.Warn("keys", "Keyboard keys: " + e.Message); }
             _kb.Input = _tab == 3 ? _typed : _numFor.Length > 0 ? _num : _search;
+            _polled = _kb.Input ?? "";
             foreach (Collider c in _kb.GetComponentsInChildren<Collider>(true))
             {
                 if (c == null || !c.enabled) continue;
@@ -1296,16 +1268,15 @@ namespace BotCore.Client
             Bounds kbb;
             if (Measure(_kb.gameObject, _kb.transform.worldToLocalMatrix, out kbb) && kbb.extents.x > 0.01f) _kbHalf = Mathf.Clamp(kbb.extents.x * Mathf.Abs(_kb.transform.lossyScale.x), 0.1f, 0.6f);
             _kbShown = true;
-            _kbPlaced = false;
-            if (!_pinned) Follow(0f, false);
             Ride();
-            Mod.Ev("menu-keyboard", "ok=1 half=" + _kbHalf.ToString("0.000", CultureInfo.InvariantCulture) + " pinned=" + (_pinned ? 1 : 0));
+            Mod.Ev("menu-keyboard", "ok=1 half=" + _kbHalf.ToString("0.000", CultureInfo.InvariantCulture));
         }
 
         internal static void OnTyped(string text)
         {
             if (!IsOpen) return;
             string s = text ?? "";
+            _polled = s;
             if (_tab == 3)
             {
                 if (s.Length > _typeMax) s = s.Substring(0, _typeMax);
@@ -1694,7 +1665,7 @@ namespace BotCore.Client
 
             _title.Show(_tab == 0 ? "Spawn a prefab" : _tab == 1 ? "Spawn an item" : _tab == 2 ? "Move things" : setTab ? "Settings" : "Type " + MenuText.Cut(_typeName, 24), Ink);
             Pad("mark", "Mark", Ink);
-            Pad("pin", _pinned ? "Pinned" : "Pin here", Ink);
+            Pad("here", "Bring here", Ink);
             Pad("close", "Close", Ink);
             Pad("tab:prefab", "Prefabs", Ink);
             Pad("tab:item", "Items", Ink);
@@ -1703,7 +1674,7 @@ namespace BotCore.Client
             Lit("tab:item", _tab == 1);
             Lit("tab:move", _tab == 2);
             Lit("mark", false);
-            Lit("pin", _pinned);
+            Lit("here", _holder >= 0);
             Lit("close", false);
             Pad("settings", setTab ? "Done" : "Settings", Ink);
             Lit("settings", setTab);
@@ -1772,7 +1743,6 @@ namespace BotCore.Client
             Set("set:buttons", "Move buttons: " + (Prefs.Compass ? "compass" : "where I look"), Prefs.Compass);
             Set("set:axes", "Handle axes: " + (Prefs.OwnAxes ? "its own" : "the world"), Prefs.OwnAxes);
             Set("set:snap", "Handles snap to steps: " + (Prefs.Snap ? "on" : "off"), Prefs.Snap);
-            Set("set:menu", "Menu opens: " + (Prefs.Pinned ? "in front of you" : "on your tablet"), Prefs.Pinned);
             Set("set:buzz", "Button buzz: " + (Prefs.Buzz ? "on" : "off"), Prefs.Buzz);
             Set("set:fist", "Press with a fist: " + (Prefs.FistPress ? "yes" : "no"), Prefs.FistPress);
             Pad("set:reset", "Back to the defaults", Ink);
@@ -1971,6 +1941,11 @@ namespace BotCore.Client
             if (verb == "prefs") return Prefs.Line();
             if (verb == "look") return Look.Drive(arg ?? "");
             if (verb == "mirror") return Mirror.Drive(arg ?? "");
+            if (verb == "badges") return Badges.Drive(arg ?? "");
+            if (verb == "signs") return Signs.Drive(arg ?? "");
+            if (verb == "borders") return Borders.Drive(arg ?? "");
+            if (verb == "show") return Effects.Drive(arg ?? "");
+            if (verb == "theme") return Theme.Line();
             if (verb == "open")
             {
                 Request(arg);
@@ -2001,9 +1976,9 @@ namespace BotCore.Client
                 return "at " + V(w) + " normal " + V(n) + " id " + id;
             }
             if (verb == "state") return State();
+            if (verb == "grips") return "left " + V(Bar(0)) + " right " + V(Bar(1)) + " holder " + _holder + " lit " + (_gripLit ? 1 : 0) + " keyboard " + (_kbShown && _kb != null ? V(_kb.transform.position) : "-");
             if (verb == "home")
             {
-                _pinned = true;
                 Home();
                 return "home";
             }
@@ -2040,7 +2015,7 @@ namespace BotCore.Client
                 .Append(" spots=").Append(Spots.Count).Append("/").Append(_spotTotal)
                 .Append(" pick=").Append(_pick == null ? "-" : _pick.Id + ":" + _pick.Hash)
                 .Append(" typed=").Append(Token(_typed)).Append(" typeopt=").Append(Token(_typeName))
-                .Append(" pinned=").Append(_pinned ? 1 : 0).Append(" follow=").Append(FollowError().ToString("0.000", CultureInfo.InvariantCulture))
+                .Append(" holder=").Append(_holder).Append(" grips=").Append(_gripLit ? 1 : 0)
                 .Append(" step=").Append(Num(_stepValue, "0.###")).Append(" deg=").Append(Num(_degValue, "0.#")).Append(" numfor=").Append(Token(_numFor))
                 .Append(" made=").Append(_justMade == null ? "-" : _justMade.Id + ":" + _justMade.Hash)
                 .Append(" ").Append(Prefs.Line()).Append(" ").Append(Handles.Brief())

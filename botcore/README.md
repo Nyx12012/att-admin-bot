@@ -26,6 +26,25 @@ It does these things:
   the official Windows x64 zip of Node.js 24 from nodejs.org into the bot's `node` folder, checks
   it against a SHA-256 built into BotCore, and runs the bot with it.
 
+- **Moves players itself.** The bot's teleports (`/tp`, plots, the tablet) are server moves: the
+  server sets the player where they go and holds them there a few seconds, so a modded game cannot
+  skip them. A plot intruder is held outside for as long as their game still shows them inside.
+- **Fences plots (1.10).** The server watches every player ten times a second. Someone who steps
+  into a plot they may not enter is moved to its exit (the Town Hall by default) at once, and held
+  there while their game still shows them inside. Owners and trusted players who walk out of their
+  plot go to the exit too, unless the bot turns that off. Someone already inside when a plot is made
+  or their trust is taken stays until they walk out.
+- **Guards plots.** The bot sends its plots. Anything a player who is not the owner, trusted or plot
+  staff grabs, docks, pours or splits from a plot is put back the way GrabGuard refuses a grab.
+  Players with a bypass game role (Owner by default) may take things. Things carried on a player are
+  never touched. Runs beside GrabGuard and TavernAnti.
+- **Icons over names.** The bot sends each player's icon and the pictures from its `data/icons`
+  folder; players with BotCore.Client 1.12 fetch a picture once, keep it, and see it beside the name.
+- **Shows moves, bells, fireworks and pings (1.11).** Every `botcore move` tells players with
+  BotCore.Client 1.13 near the start or the end, and the player moved, so their game plays the
+  teleport effect. Bells, countdowns and fireworks go to every such player, a ping only to the admin
+  who asked for it.
+
 An empty file `UserData\BotCore\autostart-off.txt` turns all of the bot starting, installing and
 downloading off.
 
@@ -34,8 +53,8 @@ downloading off.
 1. Stop the game server.
 2. Put `BotCore.Server.dll` in the server's `Mods` folder. If an older `BotCore.dll` is there,
    delete it: BotCore.Server replaces it, and stays off while the old one is still there.
-3. Start the server. Its log shows `BotCore 1.7.0: 20 commands ready`, `The in-game bot tablet is
-   on`, and `Started the Discord bot` when a copy of the bot is in `UserData`.
+3. Start the server. Its log shows `BotCore 1.9.0: 24 commands ready`, `The in-game bot tablet is
+   on`, `Server moves are on`, and `Started the Discord bot` when a copy of the bot is in `UserData`.
 
 ## BotCore.Client
 
@@ -64,12 +83,12 @@ buttons without a new client.
   South, East, West, Up, Down, and Yaw, Tip and Roll about the thing's own axes, the game's own
   select move and rotate), or buttons that follow where you look. Undo move puts it back.
   Step and Angle have - and + buttons (0.01 to 5 m, 1 to 180 degrees), and tapping the value lets
-  you type any step from 0.005 to 10 m or any angle from 0.5 to 180 degrees. The menu rides above
-  your Social Tablet, so other players see you using your tablet; Pin here leaves it in the world and
-  Pinned puts it back. Amounts go up to 9999 for items (type them or use - and +). Find nearest picks
-  the closest one of the chosen prefab for moving, and Remove deletes the picked thing after a second
-  tap. Walking 3 m from a pinned menu closes it. Only you see the menu; others see your tablet. The
-  keyboard opens beside the tablet, on your free hand's side, and holds still while you type.
+  you type any step from 0.005 to 10 m or any angle from 0.5 to 180 degrees. The menu opens in front
+  of you and stays where it is: close your grip on the bar at either side to carry it, and Bring here
+  puts it back in front of you (so does the tablet's menu button when the menu is out of view). The
+  keyboard sits fixed under the menu and moves with it. Amounts go up to 9999 for items (type them or
+  use - and +). Find nearest picks the closest one of the chosen prefab for moving, and Remove deletes
+  the picked thing after a second tap. Walking 3 m from the menu closes it. Only you see the menu.
 - **Control room** (staff, on the Players page): lifts you to a staff room high above the map, a
   10 by 10 m floor with the boards hung on its walls, so the middle stays free to walk and talk. The
   north wall is a big map screen with every player on it and a list of them beside the map: tap a
@@ -88,6 +107,20 @@ buttons without a new client.
   room role who gets inside, by flying or teleporting, is moved back out by the server; if they stay
   or come back within a minute they are kicked. Every move and kick goes to the audit and the Discord
   log.
+- **Icons beside names** (1.12): one icon on the left of a player's name, staff first, else their
+  job. It shows and hides with the game's own player names toggle, and stays clear of TavernVoice's
+  icons on the right. The pictures are the ones you put in the bot's `data/icons` folder (see
+  [Adding icons](../README.md#adding-icons)): add a PNG, or swap one for another with
+  the same name and every client picks it up, with no client or server update.
+- **Plot signs and borders** (1.12): a wooden sign at each plot's arrival spot opens the plot's
+  panel when touched. While the bot tablet is open, chunk borders show around you, and plot walls are
+  coloured by whether you own the plot, are trusted, are staff or are a stranger.
+- **The control room** (1.12) is built from the game's own planks, stone and iron.
+- **Moves feel like the game** (1.13): a bot move plays the game's own teleport effect and sound
+  where the player leaves and where they land. Walking into a plot plays a soft chime and shows a
+  small sign with the plot's name and its owner. Bells show a banner in front of you, and a restart
+  counts down on it. Fireworks are the game's own sparkler bursts. A ping is a beam over one player
+  that only the admin who tapped Ping sees. Needs BotCore.Server 1.11.
 - **Others see your tablet**: players near you see the page you have open on your bot tablet, drawn
   on your tablet. Each of them sees only the rows their own role opens: a player looking at a staff
   tablet sees the shop, sell and other player rows, staff see everything. Me (your link code and
@@ -136,6 +169,7 @@ plots = everyone
 actions = everyone
 players = owner, admin, moderator
 spawn = owner
+kits = owner
 move = owner, admin
 cleanup = owner, admin, moderator
 server = owner, admin
@@ -147,7 +181,9 @@ room = owner, admin, moderator
 `room` says who may be in the control room above the map. Anyone else inside its radius is moved out
 by the server, then kicked. With no `room` line the room follows the `players` line.
 
-What is on Players, Spawn, Move, Cleanup and Server works for anyone who sees the page. Commands uses the
+What is on Players, Spawn, Kits, Move, Cleanup and Server works for anyone who sees the page. Kits (1.12) saves what
+you carry as a kit and your stats as a buff (named for you, or typed), and gives, applies or renames them; a `tablet.txt` from before 1.12 has no
+`kits` line, which means `owner`. Commands uses the
 same rules as Discord: the role `owner` counts as the bot owner, `admin` as a Discord admin, and a
 player who used `/link` also brings what their Discord roles were granted. An old `admin = ...` line
 from 2.2 is read as `players`.
@@ -195,11 +231,58 @@ actions are written to the bot's audit log as `<name> (in game)`.
 - `botcore room set <x,y,z> [radius]`, `botcore room guard on|off`, `botcore room clear`: the room's
   floor and guard. The bot sets these when it connects and when `/tablet room` changes them, and the
   server keeps them in `UserData\BotCore\room.txt`
+- `botcore move <player> <x,y,z|area:<name>|player:<name>> [seconds] [fence] [tag]`: a server move
+  that holds the player there (8 s by default, 1 to 60). With a plot as the fence the hold lasts
+  while that player's game still shows them inside it. `botcore moves` lists the holds
+- `botcore show bell <seconds> <text>` and `botcore show count <seconds> <text>`: ring the bell and
+  show a banner to players with BotCore.Client 1.13; `{t}` in a count is the time left. The answer
+  lists the other players as `plain <name>`, so the bot can send them the game's own message
+- `botcore show fireworks <hall|x,y,z|player:<name>> [seconds] [bursts]`: fireworks, 5 to 120 s
+- `botcore show ping <viewer> <target> [seconds]`: a beam over the target only the viewer sees, 0
+  takes it away; `botcore show status` lists the last ones
+- `botcore plot begin|add|staff|rules|commit`: the bot's plots, kept in `UserData\BotCore\plots.txt`;
+  `botcore plot show [x,y,z]` and `botcore plot where <player>` show them
+- `botcore icons set <name> [job] [staff]|clear|show`: the icons beside players' names;
+  `botcore icons pic|pics|forget`: the pictures the bot sends, kept in `UserData\BotCore\icons`
 - `botcore tablet hello` and `botcore tablet answer`: the bot's side of the tablet
 - `botcore heal`, `botcore stats`, `botcore sweep count|run`: older helpers. The bot does not use
   them; it uses TavernLib's stat commands and the game's own `wacky destroy-free` instead.
 
-The tablet uses network message 155 and the console events `BotCoreTablet` and `BotCoreRoom`.
+The tablet uses network message 155 and the console events `BotCoreTablet`, `BotCoreRoom`,
+`BotCoreMove` and `BotCorePlot`.
+
+## Inventory backups
+
+BotCore.Server backs up each player's belt and bag when they join, when they leave and every 15
+minutes, but only when something changed. Backups are kept in `UserData\BotCore\inventory\<name>`,
+up to 40 per player and 30 days, never fewer than the newest 5. It stays off when TavernPanel is
+loaded or the file `UserData\BotCore\inventory-off.txt` exists. Every answer is one line of JSON.
+
+- `botcore inv status`: on or off, and how many backups, players, bytes and queued restores
+- `botcore inv read <player>`: the belt and bag, from the newest backup when the player is offline
+- `botcore inv backup <player> [reason]`: back up an online player now
+- `botcore inv backups <player>`: the player's backups, newest first
+- `botcore inv show <player> <file>`: one backup
+- `botcore inv restore <player> <file>`: put the belt and bag back from a backup, after a
+  `before-restore` backup. For a player who is offline it waits for their next join
+- `botcore inv unqueue <player>`: drop a restore that is waiting, and any slot changes that wait
+- `botcore inv set <player> <belt|bag> <slot> <sub|none> <hash|clear> [count] [expect]` (1.12): put an
+  item in one slot or clear it, after a `before-edit` backup. `expect` is what the slot must hold
+  now (`any`, `empty` or a hash), or nothing is written. Waits for the next join when offline
+- `botcore inv move <player> <where> <slot> <sub> <toWhere> <toSlot> <toSub> [expect a,b]` (1.12): move
+  an item to another slot, or swap the two when both are full
+- `botcore inv edits <player>`: the slot changes waiting for an offline player
+
+## Whitelist (1.12)
+
+While it is on, a player who is not on the list and has none of the pass roles is disconnected as they
+join, before they load in. Players online when it is turned on stay. The bot keeps the list and sends it;
+it lives in `UserData\BotCore\whitelist.txt`.
+
+- `botcore whitelist status`: on or off, names, pass roles, refused since start, the last refusals
+- `botcore whitelist set on|off`, `botcore whitelist names "a|b"`, `botcore whitelist pass "owner|admin"`
+- `botcore whitelist say "<text>"`: the reason written in the server log for each refusal (the game shows players none)
+- `botcore whitelist check <name>`: `listed` or `not-listed`
 
 ## Build it yourself
 

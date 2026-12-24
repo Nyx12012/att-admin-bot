@@ -5,8 +5,8 @@ namespace BotCore.Client
 {
     internal static class Look
     {
-        internal static readonly string[] Themes = new string[] { "night", "slate", "forest", "ember", "ocean", "plum" };
-        internal static readonly string[] ThemeNames = new string[] { "Night", "Slate", "Forest", "Ember", "Ocean", "Plum" };
+        internal static readonly string[] Themes = new string[] { "oak", "slate", "forest", "ember", "ocean", "plum" };
+        internal static readonly string[] ThemeNames = new string[] { "Oak", "Slate", "Forest", "Ember", "Ocean", "Plum" };
         static readonly Color[] Tones = new Color[] { new Color(0f, 0f, 0f, 0f), new Color(1f, 1f, 1f), new Color(0.78f, 1.12f, 0.84f), new Color(1.28f, 0.95f, 0.72f), new Color(0.7f, 1.04f, 1.18f), new Color(1.12f, 0.82f, 1.16f) };
 
         internal static readonly string[] Accents = new string[] { "gold", "blue", "green", "pink", "white", "orange" };
@@ -22,11 +22,11 @@ namespace BotCore.Client
         static readonly Color[] BodyInks = new Color[] { new Color(0.87f, 0.94f, 1f), new Color(1f, 1f, 1f), new Color(1f, 0.93f, 0.8f), new Color(0.78f, 1f, 0.82f), new Color(1f, 0.84f, 0.93f) };
         static readonly Color[] HeadInks = new Color[] { new Color(1f, 0.86f, 0.6f), new Color(1f, 1f, 1f), new Color(1f, 0.78f, 0.45f), new Color(0.6f, 1f, 0.65f), new Color(1f, 0.62f, 0.82f) };
 
-        internal static readonly string[] Paints = new string[] { "navy", "charcoal", "stone", "moss", "wine", "sand" };
-        internal static readonly string[] PaintNames = new string[] { "Navy", "Charcoal", "Stone", "Moss", "Wine", "Sand" };
-        static readonly Color[] PaintBase = new Color[] { new Color(0.13f, 0.14f, 0.165f), new Color(0.1f, 0.1f, 0.105f), new Color(0.27f, 0.27f, 0.25f), new Color(0.12f, 0.17f, 0.11f), new Color(0.2f, 0.09f, 0.11f), new Color(0.36f, 0.31f, 0.22f) };
-        static readonly Color NavyWall = new Color(0.19f, 0.21f, 0.26f);
-        static readonly Color NavyVoid = new Color(0.05f, 0.062f, 0.095f);
+        internal static readonly string[] Paints = new string[] { "natural", "charcoal", "stone", "moss", "wine", "sand" };
+        internal static readonly string[] PaintNames = new string[] { "Natural", "Charcoal", "Stone", "Moss", "Wine", "Sand" };
+        static readonly Color[] PaintBase = new Color[] { new Color(0.3f, 0.21f, 0.13f), new Color(0.1f, 0.1f, 0.105f), new Color(0.27f, 0.27f, 0.25f), new Color(0.12f, 0.17f, 0.11f), new Color(0.2f, 0.09f, 0.11f), new Color(0.36f, 0.31f, 0.22f) };
+        static readonly Color NavyWall = new Color(0.42f, 0.38f, 0.33f);
+        static readonly Color NavyVoid = new Color(0.09f, 0.07f, 0.055f);
 
         internal static readonly float[] BoardSizes = new float[] { 1.2f, 1.4f, 1.7f };
         internal static readonly float[] MapSizes = new float[] { 3f, 3.6f, 4.4f };

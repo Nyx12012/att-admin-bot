@@ -3,6 +3,26 @@ const { addPlayer, addName, addText } = require('../core/opts');
 const { UserError, safeKey, own } = require('../game/text');
 
 const before = new Map();
+const KEEP = {
+  maxhealth: 2, speed: 1, damage: 1, damageprotection: 1, luminosity: 1,
+  crippledamageprotection: 1, xpboost: 1, playerweight: 1.9, aggro: 1,
+};
+
+async function mine(s, who) {
+  const list = await s.stats(who);
+  const out = {};
+  for (const st of list) {
+    const key = String(st.Name).toLowerCase();
+    if (!(key in KEEP)) continue;
+    const r = await s.value(`player check-stat "${who}" ${st.Name}`).catch(() => null);
+    const base = r && r.Base != null ? Number(r.Base) : Number(st.Value);
+    if (!Number.isFinite(base)) continue;
+    const normal = KEEP[key];
+    if (normal != null && Math.abs(base - normal) < 0.001) continue;
+    out[key] = Math.round(base * 1000) / 1000;
+  }
+  return out;
+}
 
 function parse(text) {
   const out = {};
@@ -20,9 +40,11 @@ module.exports = {
     .setName('buff')
     .setDescription('Saved sets of stats to hand out')
     .addSubcommand((s) => addText(addName(s.setName('create').setDescription('Make or replace a buff'), 'name', 'Buff name'), 'stats', 'Like: speed 3, damage 2, damageprotection 3', { max: 400 }))
+    .addSubcommand((s) => addPlayer(addName(s.setName('save').setDescription('Save the buffs a player has now as a buff'), 'name', 'Buff name'), { required: false, description: 'Whose buffs, default you' }))
     .addSubcommand((s) => addName(addPlayer(s.setName('give').setDescription('Apply a buff to a player')), 'buff', 'Which buff', { auto: true }))
     .addSubcommand((s) => addPlayer(s.setName('clear').setDescription('Put back the stats from before the last buff')))
     .addSubcommand((s) => s.setName('list').setDescription('Every buff'))
+    .addSubcommand((s) => addName(addName(s.setName('rename').setDescription('Give a buff a new name'), 'buff', 'Which buff', { auto: true }), 'name', 'New name'))
     .addSubcommand((s) => addName(s.setName('delete').setDescription('Delete a buff'), 'buff', 'Which buff', { auto: true })),
   access: 'admin',
 
@@ -38,6 +60,29 @@ module.exports = {
       buffs[key] = { stats: parse(ctx.opt('stats')), by: ctx.user.tag };
       ctx.save('buffs');
       return ctx.ok('Buff saved', `**${key}**: ${Object.entries(buffs[key].stats).map(([n, v]) => `${n} ${v}`).join(', ')}`);
+    }
+    if (ctx.sub === 'save') {
+      ctx.needOnline();
+      const key = safeKey(ctx.opt('name'));
+      const who = ctx.opt('player') ? ctx.player() : ctx.self();
+      const stats = await mine(s, who);
+      if (Object.keys(stats).length === 0) throw new UserError(`${who} has no buffs right now: every stat is at its normal value.`);
+      buffs[key] = { stats, by: ctx.user.tag, from: who };
+      ctx.save('buffs');
+      ctx.note(`${key}: ${Object.entries(stats).map(([n, v]) => `${n} ${v}`).join(', ')} from ${who}`);
+      return ctx.ok('Buff saved', `**${key}**: ${Object.entries(stats).map(([n, v]) => `${n} ${v}`).join(', ')}`);
+    }
+    if (ctx.sub === 'rename') {
+      const key = String(ctx.opt('buff')).toLowerCase();
+      if (!own(buffs, key)) throw new UserError(`No buff called "${key}".`);
+      const to = safeKey(ctx.opt('name'));
+      if (to === key) return ctx.ok('Buff renamed', `${key} keeps its name.`);
+      if (own(buffs, to)) throw new UserError(`There is already a buff called "${to}".`);
+      buffs[to] = buffs[key];
+      delete buffs[key];
+      ctx.save('buffs');
+      ctx.note(`${key} to ${to}`);
+      return ctx.ok('Buff renamed', `${key} is now called ${to}.`);
     }
     if (ctx.sub === 'delete') {
       const key = String(ctx.opt('buff')).toLowerCase();

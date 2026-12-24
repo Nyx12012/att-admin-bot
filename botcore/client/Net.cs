@@ -160,6 +160,11 @@ namespace BotCore.Client
             get { return _server != null && Current != null && Current.Mirror; }
         }
 
+        internal static bool SendKind(uint kind, string payload)
+        {
+            return _server != null && Wire.Send(_server, kind, payload);
+        }
+
         internal static bool SendView(string json)
         {
             if (!CanMirror || json == null || json.Length > Wire.MaxChars) return false;
@@ -188,6 +193,9 @@ namespace BotCore.Client
             _connectedAt = Time.realtimeSinceStartup;
             lock (Gate) Inbox.Clear();
             Mirror.Reset();
+            Badges.Reset();
+            Signs.Reset();
+            Effects.Reset();
             Fail("The connection to the server changed.");
             c.SetHandler((MessageType)Wire.Type, Receive);
             c.Disconnected += OnDisconnected;
@@ -200,6 +208,9 @@ namespace BotCore.Client
             _server = null;
             Current = null;
             Mirror.Reset();
+            Badges.Reset();
+            Signs.Reset();
+            Effects.Reset();
         }
 
         static void Receive(Connection c, AltaStream s)
@@ -233,6 +244,11 @@ namespace BotCore.Client
                 if (m.Key == Wire.Menu) OnMenu(m.Value);
                 else if (m.Key == Wire.Answer) OnAnswer(m.Value);
                 else if (m.Key == Wire.Mirror) Mirror.OnMirror(m.Value);
+                else if (m.Key == Badges.Kind) Badges.OnIcons(m.Value);
+                else if (m.Key == Signs.Kind) Signs.OnPlots(m.Value);
+                else if (m.Key == Badges.PicsKind) Badges.OnPics(m.Value);
+                else if (m.Key == Badges.PicKind) Badges.OnPic(m.Value);
+                else if (m.Key == Effects.Kind) Effects.OnShow(m.Value);
             }
             if (Current == null && _server != null && _hellos < 3 && now >= _nextHello && Spawned(now))
             {
@@ -334,8 +350,21 @@ namespace BotCore.Client
             Ask(route, at, n, done, quiet, null);
         }
 
+        static string Here(string route)
+        {
+            if (route == null || route.IndexOf("{here}", StringComparison.Ordinal) < 0) return route;
+            PlayerController pc = PlayerController.Current;
+            if (pc == null || pc.Head == null) return route.Replace("{here}", "-");
+            Vector3 p = pc.transform.position;
+            Vector3 f = Vector3.ProjectOnPlane(pc.Head.forward, Vector3.up);
+            float yaw = f.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(f.normalized, Vector3.up).eulerAngles.y : 0f;
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            return route.Replace("{here}", p.x.ToString("0.00", inv) + "," + p.y.ToString("0.00", inv) + "," + p.z.ToString("0.00", inv) + "@" + Mathf.RoundToInt(yaw).ToString(inv));
+        }
+
         static void Ask(string route, int at, int n, Action<JObject> done, bool quiet, string data)
         {
+            route = Here(route);
             if (_server == null || Current == null)
             {
                 done(Failure("This server has no bot tablet."));

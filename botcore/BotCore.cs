@@ -15,10 +15,10 @@ namespace BotCore
 {
     public class Entry : MelonMod
     {
-        public const string Version = "1.8.1";
+        public const string Version = "1.12.0";
 
         bool _registered, _room;
-        float _roomQuietUntil;
+        float _roomQuietUntil, _moveQuietUntil, _invQuietUntil, _wlQuietUntil;
         float _quietUntil;
 
         public override void OnInitializeMelon()
@@ -55,6 +55,12 @@ namespace BotCore
                 log.Msg("BotCore " + Version + ": " + count + " commands ready");
                 TabletHost.Start(userData, log);
                 RoomGuard.Start(userData, log);
+                Mover.Start(HarmonyInstance, log);
+                PlotGuard.Start(userData, HarmonyInstance, log);
+                IconRelay.Start(userData, log);
+                ShowRelay.Start(log);
+                InvBackups.Start(userData, log);
+                JoinGuard.Start(userData, log);
                 _room = true;
             }
             catch (Exception e)
@@ -109,6 +115,33 @@ namespace BotCore
         {
             if (_room)
             {
+                try { Mover.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _moveQuietUntil)
+                    {
+                        _moveQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The server move hold failed a frame: " + e);
+                    }
+                }
+                try { ShowRelay.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _moveQuietUntil)
+                    {
+                        _moveQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The ping follow failed a frame: " + e);
+                    }
+                }
+                try { PlotGuard.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _moveQuietUntil)
+                    {
+                        _moveQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The plot fence failed a frame: " + e);
+                    }
+                }
                 try { RoomGuard.Tick(); }
                 catch (Exception e)
                 {
@@ -116,6 +149,24 @@ namespace BotCore
                     {
                         _roomQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
                         LoggerInstance.Error("The control room guard failed a frame: " + e);
+                    }
+                }
+                try { JoinGuard.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _wlQuietUntil)
+                    {
+                        _wlQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The whitelist failed a frame: " + e);
+                    }
+                }
+                try { InvBackups.Tick(); }
+                catch (Exception e)
+                {
+                    if (UnityEngine.Time.realtimeSinceStartup >= _invQuietUntil)
+                    {
+                        _invQuietUntil = UnityEngine.Time.realtimeSinceStartup + 60f;
+                        LoggerInstance.Error("The inventory backups failed a frame: " + e);
                     }
                 }
             }
@@ -131,6 +182,11 @@ namespace BotCore
 
         public override void OnApplicationQuit()
         {
+            if (_room)
+            {
+                try { InvBackups.Quit(); }
+                catch (Exception) { }
+            }
             if (!_registered) return;
             try { CommandService.CommandCollection.Unload(typeof(Entry).Assembly); }
             catch (Exception) { }

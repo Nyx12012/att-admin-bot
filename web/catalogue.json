@@ -1,0 +1,24 @@
+{
+ "entries": [
+  {"id": "heal", "group": "Players", "label": "Heal", "desc": "Full health.", "role": "moderator", "verb": "tavernpanel heal", "template": "tavernpanel heal {target}"},
+  {"id": "bring", "group": "Players", "label": "Bring to me", "desc": "Moves them to stand in front of you.", "role": "moderator", "verb": "player teleport", "template": "player teleport {target} {me}"},
+  {"id": "goto", "group": "Players", "label": "Go to them", "desc": "Moves you to stand in front of them.", "role": "moderator", "verb": "player teleport", "template": "player teleport {me} {target}"},
+  {"id": "place", "group": "Players", "label": "Send to a place", "desc": "A named spot on this map.", "role": "moderator", "verb": "player teleport", "template": "player teleport {target} {arg:place}",
+   "args": [{"name": "place", "label": "Place", "kind": "place"}]},
+  {"id": "message", "group": "Players", "label": "Message", "desc": "Shows on their screen.", "role": "moderator", "verb": "player message", "template": "player message {target} {arg:text}",
+   "args": [{"name": "text", "label": "Message", "kind": "message"}]},
+  {"id": "god", "group": "Players", "label": "God mode", "desc": "Takes no damage while on.", "role": "admin", "verb": "player god-mode", "template": "player god-mode {target} {arg:state}",
+   "args": [{"name": "state", "label": "God mode", "kind": "choice", "options": [{"value": "true", "label": "On"}, {"value": "false", "label": "Off"}]}]},
+  {"id": "kill", "group": "Players", "label": "Kill", "desc": "They drop to the ground and respawn.", "role": "moderator", "verb": "player kill", "template": "player kill {target}", "destructive": true},
+  {"id": "kick", "group": "Players", "label": "Kick", "desc": "Disconnects them. They can join again.", "role": "moderator", "verb": "player kick", "template": "player kick {target} {arg:reason}", "destructive": true,
+   "args": [{"name": "reason", "label": "Reason", "kind": "message"}]},
+  {"id": "announce", "group": "World", "label": "Announce", "desc": "A message on everyone's screen.", "role": "moderator", "verb": "player message", "template": "player message * {arg:text}",
+   "args": [{"name": "text", "label": "Message", "kind": "message"}]},
+  {"id": "time", "group": "World", "label": "Set the time", "desc": "Jumps the clock.", "role": "admin", "verb": "time set", "template": "time set {arg:time}",
+   "args": [{"name": "time", "label": "Time", "kind": "choice", "options": [{"value": "06:00", "label": "Dawn"}, {"value": "12:00", "label": "Noon"}, {"value": "18:00", "label": "Dusk"}, {"value": "00:00", "label": "Midnight"}]}]},
+  {"id": "daynight", "group": "World", "label": "Swap day and night", "desc": "Day becomes night, night becomes day.", "role": "admin", "verb": "time toggle", "template": "time toggle"},
+  {"id": "pvp", "group": "World", "label": "Player versus player", "desc": "Whether players can hurt each other.", "role": "admin", "verb": "settings changesetting", "template": "settings changesetting server IsPVPEnabled {arg:state}",
+   "args": [{"name": "state", "label": "PvP", "kind": "choice", "options": [{"value": "true", "label": "On"}, {"value": "false", "label": "Off"}]}]},
+  {"id": "save", "group": "World", "label": "Save now", "desc": "Writes the world to disk.", "role": "admin", "verb": "save now", "template": "save now"}
+ ]
+}

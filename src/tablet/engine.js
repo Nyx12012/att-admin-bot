@@ -8,7 +8,7 @@ const { parse, row, page } = require('./ui');
 const { Forms } = require('./forms');
 const pages = require('./pages');
 
-const AREAS = ['shop', 'sell', 'me', 'plots', 'actions', 'players', 'spawn', 'move', 'cleanup', 'server', 'commands'];
+const AREAS = ['shop', 'sell', 'me', 'plots', 'actions', 'players', 'spawn', 'kits', 'move', 'cleanup', 'server', 'commands'];
 const LABELS = {
   shop: ['Shop', 'buy things, sent to your mailbox'],
   sell: ['Sell', 'sell what you carry to the bot'],
@@ -17,6 +17,7 @@ const LABELS = {
   actions: ['Actions', 'things your role can do'],
   players: ['Players', 'bring, heal, kick, ban and more'],
   spawn: ['Spawn', 'items for you or a player'],
+  kits: ['Kits and buffs', 'save, give and apply sets'],
   move: ['Move', 'move things near you'],
   cleanup: ['Cleanup', 'clear items near you and more'],
   server: ['Server', 'time, save, restart'],
@@ -25,11 +26,13 @@ const LABELS = {
 const LIFT = {
   players: { level: 'admin', keys: ['kick', 'ban.add', 'tp.summon', 'tp.goto', 'heal', 'kill', 'godmode', 'player.info', 'player.inventory', 'player.stats', 'tablet.block', 'tablet.unblock'] },
   spawn: { level: 'owner', keys: ['spawn', 'mail', 'kit.give'] },
+  kits: { level: 'owner', keys: ['kit.give', 'kit.save', 'kit.list', 'kit.delete', 'buff.give', 'buff.save', 'buff.list', 'buff.clear', 'buff.delete'] },
   cleanup: { level: 'admin', keys: ['cleanup.run', 'cleanup.preview', 'cleanup.sweep', 'cleanup.list', 'despawn'] },
-  server: { level: 'admin', keys: ['time.day', 'time.night', 'time.set', 'save.now', 'save.backup', 'restart', 'shutdown', 'festival.list', 'festival.start', 'festival.stop', 'status', 'players', 'announce.list', 'settings.show'] },
-  plots: { level: 'admin', staff: true, keys: ['plot.claim', 'plot.spawn', 'plot.grow', 'plot.shrink', 'plot.delete', 'plot.mode', 'plot.teleport', 'plot.trust', 'plot.untrust', 'plot.info', 'plot.where', 'plot.list'] },
+  server: { level: 'admin', keys: ['time.day', 'time.night', 'time.set', 'save.now', 'save.backup', 'restart', 'shutdown', 'festival.list', 'festival.start', 'festival.stop', 'status', 'players', 'announce.list', 'settings.show', 'event.fireworks', 'schedule.list'] },
+  plots: { level: 'admin', staff: true, keys: ['plot.claim', 'plot.spawn', 'plot.grow', 'plot.shrink', 'plot.delete', 'plot.mode', 'plot.teleport', 'plot.trust', 'plot.untrust', 'plot.info', 'plot.where', 'plot.list', 'plotrights.set'] },
 };
 const NOT_SELF = new Set(['kick', 'ban.add', 'tp.summon', 'tp.goto']);
+const SIGN = new Set(['b', 'bh', 'pm', 'it', 't', 'u', 'sp', 'pref']);
 const MAX_BYTES = 850;
 const PICKUP_MS = 5 * 60000;
 
@@ -162,7 +165,8 @@ class Tablet {
     }
     if (ask == null || typeof ask !== 'object' || typeof ask.go !== 'string') throw new UserError('This bot needs BotCore.Server and BotCore.Client 1.6 or newer. Ask the server owner to update them.');
     const route = parse(ask.go);
-    if (route.area !== 'home' && !allowedPages.includes(route.area)) throw new UserError('Your role cannot use that page on this server.');
+    const sign = route.area === 'plots' && SIGN.has(route.path[0] || '');
+    if (route.area !== 'home' && !allowedPages.includes(route.area) && !sign) throw new UserError('Your role cannot use that page on this server.');
     const env = await this.env(server, player, allowedPages, roles, int(ask.at, 0, 100000, 0), int(ask.n, 1, 8, 3));
     env.client = str(data.client, 16);
     env.room = typeof data.room === 'boolean' ? data.room : null;

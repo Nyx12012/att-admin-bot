@@ -5,7 +5,7 @@ const { Audit } = require('./core/audit');
 const { Registry } = require('./core/registry');
 const { GameServer } = require('./game/server');
 
-const FEATURES = ['links', 'bans', 'logs', 'playerlist', 'cleanup', 'plots', 'announce', 'reports', 'economy', 'alchemy', 'stats', 'autobuff', 'markers', 'power', 'spawns', 'strings', 'sky', 'tablet'];
+const FEATURES = ['links', 'bans', 'whitelist', 'logs', 'playerlist', 'cleanup', 'plots', 'announce', 'reports', 'economy', 'alchemy', 'stats', 'autobuff', 'markers', 'power', 'schedule', 'spawns', 'strings', 'sky', 'tablet', 'icons', 'panel'];
 
 const STATS = [
   'health', 'maxhealth', 'speed', 'damage', 'poison', 'hunger', 'fullness', 'damageprotection', 'luminosity',

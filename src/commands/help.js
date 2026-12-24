@@ -2,15 +2,15 @@ const { SlashCommandBuilder } = require('discord.js');
 
 const GROUPS = [
   ['Getting started', ['setup', 'permissions', 'link', 'status', 'help', 'bot']],
-  ['Moderation', ['players', 'l', 'kick', 'ban', 'message', 'announce', 'purge']],
+  ['Moderation', ['players', 'l', 'kick', 'ban', 'whitelist', 'message', 'announce', 'purge']],
   ['Players', ['player', 'tp', 'location', 'home', 'kill', 'heal', 'godmode', 'stat', 'spawn', 'kit']],
-  ['World and server', ['time', 'settings', 'save', 'boot', 'shutdown', 'restart', 'festival', 'world', 'cmd']],
+  ['World and server', ['time', 'settings', 'save', 'boot', 'shutdown', 'restart', 'schedule', 'crashwatch', 'festival', 'event', 'world', 'cmd']],
   ['Cleanup', ['cleanup']],
-  ['Plots', ['plot', 'chunk']],
+  ['Plots', ['plot', 'plotrights', 'plotrename', 'chunk']],
   ['Fun', ['fun', 'buff']],
   ['Alchemy', ['alchemy']],
   ['Fun and numbers', ['stats', 'playtime', 'autobuff']],
-  ['Admin tools', ['controlpanel', 'cc', 'string', 'chunks', 'items', 'report', 'say', 'embed', 'poll']],
+  ['Admin tools', ['panel', 'controlpanel', 'cc', 'string', 'chunks', 'items', 'report', 'say', 'embed', 'poll']],
   ['Cleanup by hand', ['despawn', 'despawnmenu', 'wipe']],
   ['Needs the BotCore server mod', ['shop', 'sell', 'balance', 'withdraw', 'atm', 'mail']],
 ];

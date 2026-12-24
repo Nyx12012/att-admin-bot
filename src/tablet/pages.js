@@ -112,7 +112,8 @@ async function sell(t, env, verb, q) {
   const groups = new Map();
   const opens = (x) => !own(doc.items, String(x.hash)) || !eco.allowed(own(doc.items, String(x.hash)), held);
   for (const [, x] of entries) if (x.material && opens(x) && !groups.has(x.hash)) groups.set(x.hash, x.base || x.name);
-  const rows = [...groups].map(([hash, base]) => row(link('sell', ['q'], { k: `all:${hash}` }), base, 'any kind, priced by what you carry'))
+  const all = entries.length ? [row(link('sell', ['q'], { k: 'everything' }), 'Everything I carry', 'all the bot buys, bags stay')] : [];
+  const rows = all.concat([...groups].map(([hash, base]) => row(link('sell', ['q'], { k: `all:${hash}` }), base, 'any kind, priced by what you carry')))
     .concat(entries.map(([k, x]) => row(link('sell', ['q'], { k }), x.name, `${eco.sellUnit(env.server, x, rate)} coins each${x.daily ? `, ${x.daily} a day` : ''}${eco.onlyText(x) ? `, ${eco.onlyNames(x)}` : ''}`)));
   const bonus = rate.sellBy && rate.sell !== 100 ? ` ${rate.sellBy} price, ${rate.sell}%.` : '';
   const unlinked = !held.linked && every.some(([, x]) => !eco.allowed(x, held) && eco.onlyOf(x).some((r) => r.k.startsWith('d:')));
@@ -151,8 +152,48 @@ async function me(t, env, verb, q) {
   return page('Me', rows, { status: have != null ? `You have ${have} coins` : '', r: 'me' });
 }
 
-function canManage(t, env, p) {
-  return env.staff || p.owner.toLowerCase() === env.player.toLowerCase();
+function isMine(env, p) {
+  return p.owner.toLowerCase() === env.player.toLowerCase();
+}
+
+function may(t, env, p, right) {
+  return env.staff || (isMine(env, p) && t.bot.plots.ownerMay(env.server, right));
+}
+
+function needMay(t, env, p, right, what) {
+  if (may(t, env, p, right)) return;
+  const r = t.bot.plots.constructor.right(right);
+  if (isMine(env, p)) throw new UserError(`An admin turned off ${r ? r.short : right} for plot owners on this server.`);
+  throw new UserError(`Only ${p.owner} or staff can ${what}.`);
+}
+
+function mayEdit(t, env, p) {
+  return may(t, env, p, 'arrival') || may(t, env, p, 'size') || (may(t, env, p, 'name') && t.canType(env));
+}
+
+function editText(t, env, p) {
+  const parts = [];
+  if (may(t, env, p, 'size')) parts.push('grow, shrink');
+  if (env.staff) parts.push('mode');
+  if (may(t, env, p, 'arrival')) parts.push('arrival');
+  if (may(t, env, p, 'name') && t.canType(env)) parts.push('rename');
+  return parts.join(', ');
+}
+
+function canItems(env) {
+  return env.level === 'owner' || (Boolean(env.discordId) && env.level === 'admin');
+}
+
+function spotOf(text) {
+  const m = String(text || '').match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)@(-?\d+)$/);
+  if (!m) return null;
+  const pos = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (pos.some((v) => !Number.isFinite(v) || Math.abs(v) > 5000)) return null;
+  return { pos, yaw: ((Number(m[4]) % 360) + 360) % 360 };
+}
+
+function chunkAt(pos) {
+  return `${Math.floor((pos[0] + 2048) / 64)}-${Math.floor((pos[2] + 2048) / 64)}`;
 }
 
 async function plots(t, env, verb, q) {
@@ -214,16 +255,116 @@ async function plots(t, env, verb, q) {
       if (!env.staff && !pl.allowed(s, p, env.player)) throw new UserError('That is not your plot.');
       const rows = [];
       if (env.staff) rows.push(row(link('plots', ['go'], { p: p.name }), 'Go there', 'teleport to its arrival spot'));
-      if (canManage(t, env, p)) {
+      if (may(t, env, p, 'members')) {
         rows.push(row(link('plots', ['t'], { p: p.name }), 'Trust a player', 'they can enter'));
         if (p.trusted.length) rows.push(row(link('plots', ['u'], { p: p.name }), 'Untrust a player', `${p.trusted.length} trusted`));
       }
       rows.push(row(link('plots', ['pref'], { p: p.name }), 'Main plot', 'the plot tree sends you here'));
-      if (env.staff || canManage(t, env, p)) rows.push(row(link('plots', ['e'], { p: p.name }), 'Edit', 'grow, shrink, mode, arrival'));
+      if (mayEdit(t, env, p)) rows.push(row(link('plots', ['e'], { p: p.name }), 'Edit', editText(t, env, p)));
       if (env.staff) rows.push(row(link('plots', ['dd'], { p: p.name }), 'Delete', 'the plot is gone', { c: 1, w: 1 }));
       rows.push(...lines(`Owner ${p.owner}. Chunks ${p.chunks.join(', ')}. Mode ${p.mode}.${p.trusted.length ? ` Trusted: ${p.trusted.join(', ')}.` : ''}`));
       return page(p.name, rows, { r: link('plots', ['v'], { p: p.name }) });
     }
+    case 'b': {
+      const p = get();
+      const mine = p.owner.toLowerCase() === env.player.toLowerCase();
+      const trusted = pl.allowed(s, p, env.player);
+      const manage = env.staff || mine;
+      const set = pl.settings(s);
+      const rows = [];
+      if (may(t, env, p, 'members')) {
+        rows.push(row(link('plots', ['t'], { p: p.name }), 'Trust a player', 'they can enter and take things'));
+        if (p.trusted.length) rows.push(row(link('plots', ['u'], { p: p.name }), 'Untrust a player', `${p.trusted.length} trusted`));
+      }
+      if (may(t, env, p, 'sign')) rows.push(row(`${link('plots', ['bh'], { p: p.name })}&h={here}`, 'Put this sign here', 'it stands where you stand', { c: 1 }));
+      if (may(t, env, p, 'arrival')) rows.push(row(link('plots', ['sp'], { p: p.name }), 'Arrival spot here', 'where Go there and the plot tree land', { c: 1 }));
+      if (may(t, env, p, 'mode') && (env.staff || p.mode !== 'off')) rows.push(row(link('plots', ['pm'], { p: p.name }), p.mode === 'eject' ? 'Mode: private' : p.mode === 'warn' ? 'Mode: open, with a warning' : 'Mode: off', p.mode === 'eject' ? 'tap to let visitors in' : 'tap to keep strangers out', { m: 's' }));
+      if (!env.staff && mine && (may(t, env, p, 'size') || (may(t, env, p, 'name') && t.canType(env)))) rows.push(row(link('plots', ['e'], { p: p.name }), 'Edit', editText(t, env, p).replace(', arrival', '').replace(/^arrival, /, '')));
+      if (trusted) rows.push(row(link('plots', ['pref'], { p: p.name }), 'Main plot', 'the plot tree sends you here'));
+      if (canItems(env)) rows.push(row(link('plots', ['it'], { p: p.name }), p.items === false ? 'Items: anyone may take' : 'Items: guarded', p.items === false ? 'tap to put back what strangers take' : 'tap to let anyone take things here', { m: 's' }));
+      if (env.staff) {
+        rows.push(row(link('plots', ['go'], { p: p.name }), 'Go there', 'teleport to its arrival spot'));
+        rows.push(row(link('plots', ['ex'], { p: p.name }), `Exit: ${p.exit ? pl.exitText(p.exit) : `${pl.exitText(set.exit)} (default)`}`, 'where intruders and leavers go'));
+        rows.push(row(link('plots', ['e'], { p: p.name }), 'Edit', 'grow, shrink, mode'));
+        rows.push(row('plots/gs', 'Rules for every plot', `leave ${set.leave ? 'on' : 'off'}, items ${set.items ? 'on' : 'off'}`));
+        rows.push(row(link('plots', ['dd'], { p: p.name }), 'Delete', 'the plot is gone', { c: 1, w: 1 }));
+      }
+      const who = p.trusted.length ? ` Trusted: ${p.trusted.join(', ')}.` : '';
+      rows.push(...lines(`Owner ${p.owner}. ${p.mode === 'eject' ? 'Private: strangers are sent to the exit.' : p.mode === 'warn' ? 'Open: visitors are warned.' : 'Open.'}${manage ? who : ''}`));
+      return page(`Plot ${p.name}`, rows, { status: mine ? 'Your plot' : trusted ? `Trusted by ${p.owner}` : env.staff ? 'Staff view' : 'Visitor', r: link('plots', ['b'], { p: p.name }) });
+    }
+    case 'bh': {
+      const p = get();
+      needMay(t, env, p, 'sign', 'move this sign');
+      const spot = spotOf(q.h);
+      if (!spot) throw new UserError('The game did not say where you stand. Update BotCore.Client to 1.12.');
+      if (!env.staff && !p.chunks.includes(chunkAt(spot.pos))) throw new UserError('Stand inside your plot to put its sign there.');
+      p.board = spot;
+      pl.save(s);
+      return { ok: true, title: 'Sign moved', rows: [], text: `The sign for ${p.name} now stands where you stand, facing the way you look.` };
+    }
+    case 'pm': {
+      const p = get();
+      needMay(t, env, p, 'mode', 'change this plot');
+      if (p.mode === 'off' && !env.staff) throw new UserError('Staff turned this plot off. Ask an admin.');
+      p.mode = p.mode === 'eject' ? 'warn' : 'eject';
+      pl.save(s);
+      return plots(t, env, 'b', { p: p.name });
+    }
+    case 'it': {
+      const p = get();
+      if (!canItems(env)) throw new UserError('Only a server Owner or a linked Discord admin can change this.');
+      return result(await go('items', { plot: p.name, on: p.items === false }), 'Plot items');
+    }
+    case 'ex': {
+      staffOnly();
+      const p = get();
+      if (q.a) return result(await go('exit', { plot: p.name, area: String(q.a) }), 'Exit');
+      const rows = [
+        row(link('plots', ['ex'], { p: p.name, a: 'default' }), 'Server default', pl.exitText(pl.settings(s).exit), { m: 'u' }),
+        row(link('plots', ['ex'], { p: p.name, a: 'TownHall' }), 'Town Hall', 'the plaza by the Town Hall', { m: 'u' }),
+        row(link('plots', ['ex'], { p: p.name, a: 'RespawnPoint' }), 'Respawn point', 'where new players start', { m: 'u' }),
+      ];
+      return page('Exit for this plot', rows, { status: `Now: ${pl.exitText(pl.exitOf(s, p))}`, r: link('plots', ['ex'], { p: p.name }) });
+    }
+    case 'gs': {
+      staffOnly();
+      const set = pl.settings(s);
+      const rows = [
+        row('plots/gl', `Leaving: ${set.leave ? 'sent to the exit' : 'walk out freely'}`, 'owners and trusted who walk out', { m: 's' }),
+        row('plots/gx', `Default exit: ${pl.exitText(set.exit)}`, 'tap to switch Town Hall or respawn', { m: 's' }),
+      ];
+      if (canItems(env)) rows.push(row('plots/gi', `Items: ${set.items ? 'guarded' : 'off'}`, `bypass roles: ${set.bypass.join(', ') || 'none'}`, { m: 's' }));
+      const on = pl.constructor.RIGHTS.filter((r) => set.rights[r.key]).length;
+      rows.push(row('plots/gr', 'What plot owners may change', `${on} of ${pl.constructor.RIGHTS.length} switches on`));
+      return page('Rules for every plot', rows, { r: 'plots/gs' });
+    }
+    case 'gr': {
+      staffOnly();
+      const set = pl.settings(s);
+      if (q.k) {
+        const r = pl.constructor.right(String(q.k));
+        if (!r) throw new UserError('That is not a plot owner switch.');
+        const done = await t.run(env, 'plots', 'plotrights', 'set', { what: r.key, on: !set.rights[r.key] });
+        if (!done.ok) return result(done, 'Plot owners');
+      }
+      const rows = pl.constructor.RIGHTS.map((r) => row(link('plots', ['gr'], { k: r.key }), `${r.label}: ${set.rights[r.key] ? 'yes' : 'no'}`, set.rights[r.key] ? 'owners may, tap to stop it' : 'only staff, tap to let owners', { m: 's' }));
+      return page('What plot owners may change', rows, { status: 'Admins and staff can always change everything.', r: 'plots/gr' });
+    }
+    case 'gl':
+      staffOnly();
+      await go('leave', { on: !pl.settings(s).leave });
+      return plots(t, env, 'gs', {});
+    case 'gx': {
+      staffOnly();
+      const cur = pl.settings(s).exit;
+      await go('exit', { area: cur && cur.point ? 'RespawnPoint' : 'TownHall' });
+      return plots(t, env, 'gs', {});
+    }
+    case 'gi':
+      if (!canItems(env)) throw new UserError('Only a server Owner or a linked Discord admin can change this.');
+      await go('items', { on: !pl.settings(s).items });
+      return plots(t, env, 'gs', {});
     case 'go':
       staffOnly();
       return result(await go('teleport', { plot: get().name, player: env.player }), 'Teleported');
@@ -232,7 +373,7 @@ async function plots(t, env, verb, q) {
     case 't':
     case 'u': {
       const p = get();
-      if (!canManage(t, env, p)) throw new UserError(`Only ${p.owner} or staff can change who is trusted on ${p.name}.`);
+      needMay(t, env, p, 'members', `change who is trusted on ${p.name}`);
       if (q.n) return result(await go(verb === 't' ? 'trust' : 'untrust', { plot: p.name, name: String(q.n) }), 'Done');
       const names = verb === 't'
         ? t.online(env).filter((n) => n.toLowerCase() !== p.owner.toLowerCase() && !p.trusted.some((x) => x.toLowerCase() === n.toLowerCase()))
@@ -242,27 +383,40 @@ async function plots(t, env, verb, q) {
     }
     case 'e': {
       const p = get();
-      if (!canManage(t, env, p)) throw new UserError('Only the owner or staff can edit this plot.');
+      if (!mayEdit(t, env, p)) needMay(t, env, p, 'size', 'edit this plot');
       const rows = [];
-      if (env.staff) {
-        rows.push(row(link('plots', ['g'], { p: p.name }), 'Grow here', 'add the chunk you stand in', { c: 1 }));
+      if (may(t, env, p, 'size')) {
+        rows.push(row(link('plots', ['g'], { p: p.name }), 'Grow here', env.staff ? 'add the chunk you stand in' : 'add the chunk you stand in, next to the plot', { c: 1 }));
         rows.push(row(link('plots', ['s'], { p: p.name }), 'Shrink here', 'remove the chunk you stand in', { c: 1 }));
-        rows.push(row(link('plots', ['m'], { p: p.name }), `Mode: ${p.mode}`, 'what happens to intruders'));
       }
-      rows.push(row(link('plots', ['sp'], { p: p.name }), 'Arrival spot here', 'where Go there and the tree land', { c: 1 }));
+      if (env.staff) rows.push(row(link('plots', ['m'], { p: p.name }), `Mode: ${p.mode}`, 'what happens to intruders'));
+      if (may(t, env, p, 'arrival')) rows.push(row(link('plots', ['sp'], { p: p.name }), 'Arrival spot here', 'where Go there and the tree land', { c: 1 }));
+      if (may(t, env, p, 'name') && t.canType(env)) rows.push(row(`${link('plots', ['rn'], { p: p.name })}&to=`, `name: ${p.name}`, 'New name (up to 32)', { m: 'k' }));
       return page(`Edit ${p.name}`, rows, { status: `Chunks ${p.chunks.join(', ')}`, r: link('plots', ['e'], { p: p.name }) });
     }
-    case 'g':
-      staffOnly();
-      return result(await go('grow', { plot: get().name, player: env.player }), 'Grown');
+    case 'rn': {
+      const p = get();
+      needMay(t, env, p, 'name', 'rename this plot');
+      const to = String(q.to || '').trim();
+      if (!to) throw new UserError('Type a new name.');
+      return result(await t.run(env, 'plots', 'plotrename', null, { plot: p.name, name: to.slice(0, 32) }), 'Plot renamed');
+    }
+    case 'g': {
+      const p = get();
+      needMay(t, env, p, 'size', 'grow this plot');
+      return result(await go('grow', { plot: p.name, player: env.player }), 'Grown');
+    }
     case 's': {
-      staffOnly();
+      needMay(t, env, get(), 'size', 'shrink this plot');
       const chunk = await t.chunkOf(env, env.player);
       if (!chunk) throw new UserError('Could not read the chunk you stand in.');
       return result(await go('shrink', { plot: get().name, chunk }), 'Shrunk');
     }
-    case 'sp':
-      return result(await go('spawn', { plot: get().name, player: env.player }), 'Arrival spot');
+    case 'sp': {
+      const p = get();
+      needMay(t, env, p, 'arrival', 'move the arrival spot');
+      return result(await go('spawn', { plot: p.name, player: env.player }), 'Arrival spot');
+    }
     case 'm': {
       staffOnly();
       const p = get();
@@ -283,6 +437,7 @@ async function plots(t, env, verb, q) {
           row(link('plots', ['l'], { e: 1 }), 'Edit a plot', 'grow, shrink, trust, mode'),
           row(link('plots', ['l'], { d: 1 }), 'Delete a plot', 'pick one, tap twice'),
           row('plots/here', 'Plot where I stand', 'which plot this chunk is'),
+          row('plots/gs', 'Rules for every plot', 'leaving, exit, items, what owners may change'),
         ], { r: 'plots' });
       }
       const mine = Object.values(pl.doc(s)).filter((p) => pl.allowed(s, p, env.player)).sort((a, b) => byName(a.name, b.name));
@@ -377,12 +532,13 @@ async function sky(t, env, go) {
 
 async function players(t, env, verb, q) {
   const s = env.server;
-  if (verb === 'v' || verb === 'b' || verb === 'f') {
+  if (verb === 'v' || verb === 'b' || verb === 'f' || verb === 'ping') {
     const who = String(q.p || '');
     const p = s.find(who);
     if (!p) throw new UserError(`${who} is not online.`);
     const n = p.username;
     if (verb === 'f') return freeze(t, env, n, q.on === '1');
+    if (verb === 'ping') return ping(t, env, n, q.on !== '0');
     if (verb === 'b') {
       const reason = `Banned in game by ${env.player}`;
       const rows = [[24, '1 day'], [168, '1 week'], [0, 'Forever']].map(([h, label]) => row(link('players', ['x', 'ban', 'add'], { player: n, hours: h || null, reason }), label, '', { c: 1, w: h === 0 ? 1 : 0 }));
@@ -403,6 +559,7 @@ async function players(t, env, verb, q) {
       x('player', 'inventory', { player: n }, 'Inventory', 'what they carry'),
       x('player', 'info', { player: n }, 'Info', 'where, health, plot'),
     ].filter((r) => n.toLowerCase() !== env.player.toLowerCase() || !/^(Bring|TP to|Kick|Ban)$/.test(r.t));
+    if (canPing(env, n)) rows.splice(2, 0, row(link('players', ['ping'], { p: n }), 'Ping', 'a beam over them that only you see'));
     if (env.pages.includes('spawn')) rows.push(row(link('spawn', ['w', 'spawn', NONE], { player: n, amount: 1 }), 'Spawn for them', 'pick an item'));
     if (n.toLowerCase() !== env.player.toLowerCase() && atLeast(s.botcore, 1, 7) && t.may(env, 'players', 'tablet', 'block')) {
       const off = ((await tabletCmd.blockedList(s).catch(() => null)) || []).includes(n.toLowerCase());
@@ -424,6 +581,21 @@ async function players(t, env, verb, q) {
   const rows = list.map((n) => row(link('players', ['v'], { p: n }), n === env.player ? `Me (${n})` : n, ''));
   if (env.staff && !t.menuBlock(env)) rows.unshift(...roomRows(env));
   return page('Players', rows, { status: list.length ? `${list.length} online` : 'Nobody is online.', r: 'players' });
+}
+
+function canPing(env, n) {
+  return ['admin', 'owner'].includes(env.level) && n.toLowerCase() !== env.player.toLowerCase() && atLeast(env.server.botcore, 1, 11) && clientAt(env, 1, 13);
+}
+
+async function ping(t, env, n, on) {
+  if (!['admin', 'owner'].includes(env.level)) throw new UserError('Ping is for admins.');
+  if (n.toLowerCase() === env.player.toLowerCase()) throw new UserError('Pick someone else.');
+  if (!atLeast(env.server.botcore, 1, 11)) throw new UserError('Ping needs BotCore.Server 1.11 or newer on this server.');
+  if (!clientAt(env, 1, 13)) throw new UserError('Ping needs BotCore.Client 1.13 or newer.');
+  await env.server.show(`ping ${quoteName(env.player)} ${quoteName(n)} ${on ? 30 : 0}`);
+  t.note(env, on ? 'ping' : 'ping off', n, 'ok');
+  if (!on) return { ok: true, title: 'Ping off', rows: [], text: `The beam over ${n} is gone.` };
+  return { ok: true, title: `Ping ${n}`, rows: [row(link('players', ['ping'], { p: n, on: 0 }), 'Ping off', 'take the beam away now')], status: `A beam over ${n} for 30 s. Only you see it.`, r: link('players', ['v'], { p: n }) };
 }
 
 function uptime(sec) {
@@ -779,6 +951,8 @@ async function server(t, env) {
     x('shutdown', null, { warning: 60 }, 'Shut down in 1 minute', 'nobody starts it again', { c: 1, w: 1 }),
     w('festival', 'start', 'Start a festival', ''),
     w('festival', 'stop', 'Stop a festival', ''),
+    atLeast(env.server.botcore, 1, 11) ? x('event', 'fireworks', { seconds: 30 }, 'Fireworks', 'over the Town Hall for 30 seconds') : null,
+    x('schedule', 'list', {}, 'Scheduled restarts', 'when the next one comes'),
     x('announce', 'list', {}, 'Announcements', 'what repeats in chat'),
     x('settings', 'show', {}, 'Server settings', 'the main values'),
   ].filter(Boolean);
@@ -825,4 +999,150 @@ async function commands(t, env, verb, q) {
   return page('Commands', rows.length ? rows : lines('No commands for you here.'), { r: 'commands' });
 }
 
-module.exports = { shop, sell, me, plots, actions, players, spawn, move, cleanup, server, commands };
+function freeKey(doc, player) {
+  const base = String(player || 'me').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'me';
+  for (let i = 1; i < 500; i += 1) if (!own(doc, `${base}-${i}`)) return `${base}-${i}`;
+  throw new UserError('Too many saved with your name. Delete some first.');
+}
+
+function typedKey(v) {
+  return String(v || '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+}
+
+function kitText(kit) {
+  const parts = (kit.items || []).map((x) => `${x.count} x ${x.name}`);
+  for (const x of kit.strings || []) parts.push(x.item);
+  return parts.join(', ') || 'nothing';
+}
+
+function buffText(b) {
+  return Object.entries(b.stats || {}).map(([n, v]) => `${n} ${v}`).join(', ') || 'nothing';
+}
+
+async function kits(t, env, verb, q) {
+  const s = env.server;
+  const may = (cmd, sub) => t.may(env, 'kits', cmd, sub);
+  const go = (cmd, sub, values) => t.run(env, 'kits', cmd, sub, values);
+  const kitDoc = () => t.bot.store.get(`server-${s.id}-kits`, {});
+  const buffDoc = () => t.bot.store.get(`server-${s.id}-buffs`, {});
+  const kitOf = () => {
+    const k = own(kitDoc(), String(q.k || '').toLowerCase());
+    if (!k) throw new UserError('That kit is gone.');
+    return k;
+  };
+  const buffOf = () => {
+    const b = own(buffDoc(), String(q.b || '').toLowerCase());
+    if (!b) throw new UserError('That buff is gone.');
+    return b;
+  };
+  const who = (base, extra, label) => {
+    const rows = t.online(env).map((n) => row(link('kits', [base], { ...extra, p: n }), n === env.player ? `Me (${n})` : n, label, { c: 1 }));
+    return rows.length ? rows : lines('Nobody is online.');
+  };
+  switch (verb) {
+    case 'ks': {
+      if (!may('kit', 'save')) throw new UserError('Saving kits is not for your role on this server.');
+      const name = typedKey(q.n) || freeKey(kitDoc(), env.player);
+      return result(await go('kit', 'save', { name, player: env.player }), 'Kit saved');
+    }
+    case 'kl': {
+      const list = Object.keys(kitDoc()).sort(byName);
+      const rows = list.map((k) => row(link('kits', ['k'], { k }), k, kitText(kitDoc()[k]).slice(0, 60)));
+      return page('Kits', rows.length ? rows : lines('No kits yet. Save what you carry to make one.'), { r: 'kits/kl', status: list.length ? `${list.length} saved` : '' });
+    }
+    case 'k': {
+      const kit = kitOf();
+      const k = String(q.k).toLowerCase();
+      const rows = [];
+      if (may('kit', 'give')) {
+        rows.push(row(link('kits', ['kg'], { k, p: env.player }), 'Give to me', 'it appears in front of you', { c: 1 }));
+        rows.push(row(link('kits', ['kp'], { k }), 'Give to a player', 'pick who'));
+        if (s.botcore) rows.push(row(link('kits', ['kg'], { k, p: env.player, m: 1 }), 'Mail to me', 'it waits in your mailbox', { c: 1 }));
+      }
+      if (may('kit', 'rename') && t.canType(env)) rows.push(row(`${link('kits', ['kr'], { k })}&to=`, `name: ${k}`, 'New name (up to 32)', { m: 'k' }));
+      if (may('kit', 'delete')) rows.push(row(link('kits', ['kd'], { k }), 'Delete', 'the kit is gone', { c: 1, w: 1 }));
+      rows.push(...lines(kitText(kit)));
+      return page(`Kit ${k}`, rows, { r: link('kits', ['k'], { k }) });
+    }
+    case 'kp':
+      kitOf();
+      if (!may('kit', 'give')) throw new UserError('Giving kits is not for your role on this server.');
+      return page('Give the kit to', who('kg', { k: String(q.k).toLowerCase() }, 'appears in front of them'), { r: link('kits', ['kp'], { k: q.k }) });
+    case 'kg': {
+      kitOf();
+      const p = String(q.p || env.player);
+      if (!isSafeName(p)) throw new UserError('Pick a player.');
+      return result(await go('kit', 'give', { kit: String(q.k).toLowerCase(), player: p, mail: q.m ? true : null }), 'Kit');
+    }
+    case 'kr': {
+      kitOf();
+      const to = typedKey(q.to);
+      if (!to) throw new UserError('Type a new name.');
+      return result(await go('kit', 'rename', { kit: String(q.k).toLowerCase(), name: to }), 'Kit renamed');
+    }
+    case 'kd':
+      kitOf();
+      return result(await go('kit', 'delete', { kit: String(q.k).toLowerCase() }), 'Kit deleted');
+    case 'bs': {
+      if (!may('buff', 'save')) throw new UserError('Saving buffs is not for your role on this server.');
+      const name = typedKey(q.n) || freeKey(buffDoc(), env.player);
+      return result(await go('buff', 'save', { name, player: env.player }), 'Buff saved');
+    }
+    case 'bl': {
+      const list = Object.keys(buffDoc()).sort(byName);
+      const rows = list.map((b) => row(link('kits', ['b'], { b }), b, buffText(buffDoc()[b]).slice(0, 60)));
+      return page('Buffs', rows.length ? rows : lines('No buffs yet. Save the buffs you have to make one.'), { r: 'kits/bl', status: list.length ? `${list.length} saved` : '' });
+    }
+    case 'b': {
+      const buff = buffOf();
+      const b = String(q.b).toLowerCase();
+      const rows = [];
+      if (may('buff', 'give')) {
+        rows.push(row(link('kits', ['bg'], { b, p: env.player }), 'Apply to me', 'your stats change now', { c: 1 }));
+        rows.push(row(link('kits', ['bp'], { b }), 'Apply to a player', 'pick who'));
+      }
+      if (may('buff', 'rename') && t.canType(env)) rows.push(row(`${link('kits', ['br'], { b })}&to=`, `name: ${b}`, 'New name (up to 32)', { m: 'k' }));
+      if (may('buff', 'delete')) rows.push(row(link('kits', ['bd'], { b }), 'Delete', 'the buff is gone', { c: 1, w: 1 }));
+      rows.push(...lines(buffText(buff)));
+      return page(`Buff ${b}`, rows, { r: link('kits', ['b'], { b }) });
+    }
+    case 'bp':
+      buffOf();
+      if (!may('buff', 'give')) throw new UserError('Giving buffs is not for your role on this server.');
+      return page('Apply the buff to', who('bg', { b: String(q.b).toLowerCase() }, 'their stats change now'), { r: link('kits', ['bp'], { b: q.b }) });
+    case 'bg': {
+      buffOf();
+      const p = String(q.p || env.player);
+      if (!isSafeName(p)) throw new UserError('Pick a player.');
+      return result(await go('buff', 'give', { buff: String(q.b).toLowerCase(), player: p }), 'Buff');
+    }
+    case 'bc': {
+      const p = String(q.p || '');
+      if (!p) return page('Clear whose buff?', who('bc', {}, 'their stats from before go back'), { r: 'kits/bc' });
+      if (!isSafeName(p)) throw new UserError('Pick a player.');
+      return result(await go('buff', 'clear', { player: p }), 'Buff cleared');
+    }
+    case 'br': {
+      buffOf();
+      const to = typedKey(q.to);
+      if (!to) throw new UserError('Type a new name.');
+      return result(await go('buff', 'rename', { buff: String(q.b).toLowerCase(), name: to }), 'Buff renamed');
+    }
+    case 'bd':
+      buffOf();
+      return result(await go('buff', 'delete', { buff: String(q.b).toLowerCase() }), 'Buff deleted');
+    default: {
+      const rows = [];
+      if (may('kit', 'save')) rows.push(row('kits/ks', 'Save what I carry', 'hands, belt and back as a kit', { c: 1 }));
+      if (may('kit', 'save') && t.canType(env)) rows.push(row('kits/ks?n=', 'Save what I carry as', 'type a name (up to 32)', { m: 'k' }));
+      if (may('kit', 'list')) rows.push(row('kits/kl', 'Kits', `${Object.keys(kitDoc()).length} saved: give, mail, delete`));
+      if (may('buff', 'save')) rows.push(row('kits/bs', 'Save my buffs', 'the stats you have now as a buff', { c: 1 }));
+      if (may('buff', 'save') && t.canType(env)) rows.push(row('kits/bs?n=', 'Save my buffs as', 'type a name (up to 32)', { m: 'k' }));
+      if (may('buff', 'list')) rows.push(row('kits/bl', 'Buffs', `${Object.keys(buffDoc()).length} saved: apply, delete`));
+      if (may('buff', 'clear')) rows.push(row('kits/bc', 'Clear a buff', 'put back the stats from before'));
+      return page('Kits and buffs', rows.length ? rows : lines('Nothing here for your role.'), { r: 'kits' });
+    }
+  }
+}
+
+module.exports = { shop, sell, me, plots, actions, players, spawn, kits, move, cleanup, server, commands };

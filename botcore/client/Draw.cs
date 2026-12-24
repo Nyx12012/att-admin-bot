@@ -122,7 +122,7 @@ namespace BotCore.Client
         static readonly FieldInfo Mat = Field("material");
         static readonly FieldInfo AndroidMat = Field("androidMaterial");
 
-        internal static bool Measured;
+        internal static bool Measured, Failed;
         internal static float UnitH = 0.05f, CharW = 0.025f, Centre;
         internal static int Rebuilds;
         static bool _hooked;
@@ -260,10 +260,12 @@ namespace BotCore.Client
             {
                 if (++_frames < 600) return false;
                 Mod.Log.Warning("The menu's sample text never drew, so text sizes are guessed.");
+                Failed = true;
                 Mod.Ev("text-measured", "guessed=1 queued=" + (_probe.IsQueued ? 1 : 0) + " height=" + _probe.CurrentHeight.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture));
             }
             else
             {
+                Failed = false;
                 UnitH = _probe.CurrentHeight;
                 CharW = _probe.CurrentLineWidthScaled / Sample.Length;
                 Centre = _probe.CurrentCenter.y;

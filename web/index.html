@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Commands</title>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="panelpage">
+<header id="sitebar"></header>
+<main class="main page" id="main">
+  <header class="pagehead">
+    <span class="eyebrow">TavernPanel</span>
+    <h1 class="disp">Commands</h1>
+    <p>Pick who a command acts on, fill in what it needs, and press Run. Buttons marked Me act on the name in You are.</p>
+  </header>
+
+  <section class="sec target" aria-labelledby="targetHead">
+    <div class="sechead">
+      <div>
+        <span class="eyebrow">Target</span>
+        <h2 class="disp" id="targetHead">Who this acts on</h2>
+        <div class="target__line"><span class="tag" data-s="cold" id="targetLine"><span class="lamp" data-s="cold"></span><span>No target chosen</span></span></div>
+      </div>
+    </div>
+    <div id="targets" class="tabs" role="group" aria-label="Online players"><span class="tnone">Checking who is online...</span></div>
+    <div class="target__acts">
+      <div class="cmd__f" id="youBox">
+        <label for="you">You are</label>
+        <input class="field" id="you" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Your in-game name">
+      </div>
+      <button type="button" class="btn btn--sm" id="refreshTargets">Refresh players</button>
+      <span class="tag" data-s="cold" id="refreshNote" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <div id="categories">
+    <div class="cmdnote"><span class="tag" data-s="cold"><span class="lamp" data-s="cold"></span><span>Loading commands...</span></span></div>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/panel.js"></script>
+</body>
+</html>
